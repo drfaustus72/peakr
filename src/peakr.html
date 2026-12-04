@@ -1,0 +1,858 @@
+<title>Peakr</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* Layout: one narrow column app. A race-bib "next ride" card up top, tabs for Today / Plan / Setup. */
+:root {
+  --bg: #EEF1F4; --surface: #FFFFFF; --sunk: #E3E8EE; --ink: #141920; --muted: #5A6472; --line: #D3DAE2;
+  --accent: #2346C4; --accent-ink: #FFFFFF;
+  --endurance: #1E8C80; --strength: #C35A22; --recovery: #6CB4E8;
+  --ok: #23824F; --warn: #A87400; --bad: #B83A2E;
+  --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0E1217; --surface: #161B22; --sunk: #1D232C; --ink: #E7EBF0; --muted: #98A2AF; --line: #2A323D;
+  --accent: #7D9BFF; --accent-ink: #0E1217;
+  --endurance: #47C2B3; --strength: #F0884A; --recovery: #9DD3FA;
+  --ok: #5CCB8C; --warn: #E2B53E; --bad: #F07A6E; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0E1217; --surface: #161B22; --sunk: #1D232C; --ink: #E7EBF0; --muted: #98A2AF; --line: #2A323D;
+  --accent: #7D9BFF; --accent-ink: #0E1217;
+  --endurance: #47C2B3; --strength: #F0884A; --recovery: #9DD3FA;
+  --ok: #5CCB8C; --warn: #E2B53E; --bad: #F07A6E; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 48px; }
+.wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: .01em; margin: 0; text-wrap: balance }
+h2 { font-size: 22px } h3 { font-size: 18px }
+.num { font-variant-numeric: tabular-nums }
+.muted { color: var(--muted) }
+.label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600 }
+button, input, select { font: inherit; color: inherit }
+button { cursor: pointer }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 18px }
+header.top h1 { font-size: 30px; line-height: 1 }
+header.top .event { font-size: 14px; color: var(--muted) }
+header.top .event b { color: var(--ink); font-weight: 600 }
+
+nav.tabs { display: flex; gap: 4px; background: var(--sunk); padding: 4px; border-radius: 999px; width: fit-content; max-width: 100% }
+nav.tabs button { border: 0; background: transparent; padding: 7px 16px; border-radius: 999px; font-weight: 600; color: var(--muted) }
+nav.tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .12) }
+
+/* Race bib */
+.bib { position: relative; background: var(--surface); border-radius: 6px; padding: 22px 26px 22px; border: 1px solid var(--line); overflow: hidden }
+.bib::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 8px; background: var(--phase, var(--accent)) }
+.bib .pin { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--bg); border: 1px solid var(--line) }
+.bib .pin.tl { top: 16px; left: 10px } .bib .pin.tr { top: 16px; right: 10px }
+.bib .pin.bl { bottom: 10px; left: 10px } .bib .pin.br { bottom: 10px; right: 10px }
+.bib .when { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: baseline }
+.bib .when .day { font-family: var(--display); font-size: 20px; font-weight: 600 }
+.bib .figures { display: flex; gap: 28px; flex-wrap: wrap; margin: 10px 0 6px }
+.bib .fig { display: flex; flex-direction: column }
+.bib .fig b { font-family: var(--display); font-size: 64px; line-height: .95; font-weight: 700; font-variant-numeric: tabular-nums }
+.bib .fig b small { font-size: 26px; font-weight: 600; margin-left: 3px; color: var(--muted) }
+.chips { display: flex; gap: 6px; flex-wrap: wrap }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--sunk); color: var(--ink); white-space: nowrap }
+.chip .dot { width: 8px; height: 8px; border-radius: 50% }
+.chip.endurance .dot { background: var(--endurance) } .chip.strength .dot { background: var(--strength) } .chip.recovery .dot { background: var(--recovery) }
+.chip.ok { color: var(--ok) } .chip.warn { color: var(--warn) } .chip.bad { color: var(--bad) }
+.note { font-size: 14px; color: var(--muted); margin: 10px 0 0; max-width: 62ch }
+.note b { color: var(--ink) }
+
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px }
+.btn { border: 1px solid var(--line); background: var(--surface); padding: 9px 16px; border-radius: 8px; font-weight: 600 }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
+.btn.small { padding: 5px 10px; font-size: 13px }
+.btn.ghost { background: transparent }
+.btn:disabled { opacity: .5; cursor: default }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px }
+.panel.alert { border-color: var(--warn) }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 140px }
+.field input, .field select { border: 1px solid var(--line); background: var(--bg); border-radius: 7px; padding: 8px 10px; width: 100% }
+.check { display: inline-flex; gap: 8px; align-items: center; font-size: 14px }
+.logform { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line) }
+
+/* Week stats */
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px }
+.stat b { display: block; font-family: var(--display); font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1 }
+.bar { height: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden; margin-top: 6px }
+.bar i { display: block; height: 100%; background: var(--accent) }
+
+/* Ride list */
+.rides { display: flex; flex-direction: column }
+.ride { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line) }
+.ride:first-child { border-top: 0 }
+.ride .d { font-family: var(--display); font-weight: 600; font-size: 16px; line-height: 1.1 }
+.ride .d span { display: block; font-family: var(--body); font-weight: 500; font-size: 12px; color: var(--muted) }
+.ride .t { min-width: 0 }
+.ride .t b { font-weight: 600 }
+.ride.dropped { opacity: .5 }
+.ride.dropped .t b { text-decoration: line-through }
+
+/* Chart */
+.chartbox { overflow-x: auto; overscroll-behavior-x: contain; cursor: grab; -webkit-overflow-scrolling: touch }
+.chartbox.dragging { cursor: grabbing; user-select: none }
+.chartbox svg { display: block; max-width: none }
+.chartwrap { position: relative }
+.chartwrap .ax { position: absolute; top: 0; background: var(--surface); pointer-events: none }
+.chartwrap .ax-l { left: 0 } .chartwrap .ax-r { right: 0 }
+.legend { align-items: center }
+.chartctl { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center }
+.seg { display: inline-flex; background: var(--sunk); border-radius: 8px; padding: 3px; gap: 2px }
+.seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 6px; font-weight: 600; font-size: 13px; color: var(--muted) }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .12) }
+.zoom { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 200px; min-width: 0 }
+.zoom input { flex: 1; min-width: 80px; accent-color: var(--accent) }
+.pan { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 100%; font-size: 13.5px; color: var(--muted) }
+.pan span { flex: 1; text-align: center }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted) }
+.legend span { display: inline-flex; align-items: center; gap: 6px }
+.legend i { width: 12px; height: 12px; border-radius: 2px; display: inline-block }
+
+/* Week cards in plan */
+.weeks { display: flex; flex-direction: column; gap: 8px }
+details.week { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+details.week[open] { padding-bottom: 6px }
+details.week > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px }
+details.week > summary::-webkit-details-marker { display: none }
+details.week .wk { font-family: var(--display); font-size: 24px; font-weight: 700; text-align: center; line-height: 1; border-left: 4px solid var(--phase); padding-left: 6px }
+details.week.current { border-color: var(--accent) }
+details.week .body { padding: 0 14px 8px 70px; display: flex; flex-direction: column; gap: 8px }
+.wtot { display: flex; gap: 14px; align-items: flex-start; text-align: right }
+.wtot > div { display: flex; flex-direction: column; align-items: flex-end; gap: 3px }
+.wtot > div:nth-child(1) { min-width: 62px } .wtot > div:nth-child(2) { min-width: 66px } .wtot > div:nth-child(3) { min-width: 64px }
+.wtot b, .intens { font-family: var(--display); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap }
+.wtot b small { font-size: 14px; font-weight: 600; color: var(--muted); margin-left: 1px }
+.wtot .label { font-size: 10.5px }
+.intens { display: flex; flex-direction: column; align-items: flex-end; gap: 3px }
+.intens .label s { font-size: inherit; margin: 0; color: inherit }
+@media (max-width: 520px) {
+  details.week > summary { grid-template-columns: 34px minmax(0, 1fr); gap: 8px 10px }
+  details.week > summary .wtot { grid-column: 2; justify-content: flex-start; gap: 18px }
+  .wtot > div, .intens { align-items: flex-start }
+}
+.intens s { font-size: 14px; color: var(--muted); font-weight: 500; margin-right: 4px }
+.routein { border: 1px solid var(--line); background: var(--bg); border-radius: 7px; padding: 6px 9px; width: 100%; font-size: 14px }
+
+.rules { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; display: flex; flex-direction: column; gap: 4px; max-width: 64ch }
+.rules b { color: var(--ink) }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; z-index: 20 }
+.sync { font-size: 12px; color: var(--muted) }
+.daypick { display: flex; gap: 6px; flex-wrap: wrap }
+.daypick label { display: inline-flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted) }
+
+@media (max-width: 520px) {
+  .bib { padding: 20px 20px }
+  .bib .fig b { font-size: 50px }
+  .stats { grid-template-columns: 1fr 1fr }
+  .stats .stat:last-child { grid-column: 1 / -1 }
+  details.week .body { padding-left: 14px }
+  .ride { grid-template-columns: 62px minmax(0, 1fr); }
+  .ride .act { grid-column: 2 }
+}
+@media (prefers-reduced-motion: no-preference) { .bar i { transition: width .4s ease } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1>Peakr</h1>
+    <div class="event" id="eventLine"></div>
+  </header>
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tab-today" aria-selected="true" data-view="today">Next ride</button>
+    <button role="tab" id="tab-plan" aria-selected="false" data-view="plan">Plan</button>
+    <button role="tab" id="tab-setup" aria-selected="false" data-view="setup">Setup</button>
+  </nav>
+  <main id="view"></main>
+  <div class="sync" id="sync"></div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+"use strict";
+/* ---------- dates (all as day numbers, UTC, no DST surprises) ---------- */
+const DAY = 86400000;
+const d2n = s => { const [y, m, d] = s.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY); };
+const n2d = n => new Date(n * DAY).toISOString().slice(0, 10);
+const wd = n => new Date(n * DAY).getUTCDay();
+const todayN = () => { const t = new Date(); return Math.round(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / DAY); };
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MO = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const fmt = n => { const d = new Date(n * DAY); return `${MO[d.getUTCMonth()]} ${d.getUTCDate()}`; };
+const fmtL = n => `${WD[wd(n)]}, ${fmt(n)}`;
+const hm = min => { min = Math.round(min); const h = Math.floor(min / 60), m = min % 60; return h ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`; };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+/* ---------- periodization (from the Training Plan sheet) ---------- */
+// Ride targets: ceil(target x (factor x intensity - climbing)).
+const F_MILES = [0.6, 0.8, 1.0], F_MIN = [0.3, 0.8, 1.0];
+const RIDE_NAMES = ["Day One", "Day Two", "Day Three"];
+const RIDE_KIND = ["Short ride", "Mid ride", "Long ride"];
+const MAX_CLIMB = 25;
+const DEFAULT_ROUTES = { b1: "GR Baldy Loop", b2: "Ojai", k0: "Latigo (4,000 ft)", k1: "Mt Wilson", k2: "SM Canyons",
+  a0: "Latigo", m0: "Ventura/Ojai", m1: "Los Olivos", m2: "Mt Wilson", p0: "GMR/Baldy", p1: "SM Canyons", p2: "GMR/Baldy Double Loop" };
+
+const W = (slot, block, goal, int, climb, noD1, note) => ({ slot, block, goal, int, climb, noD1: !!noD1, note: note || "" });
+function baseBlock(L, startInt) {
+  const out = [], note = "Build up to at least 80 miles at normal pace";
+  if (L <= 0) return out;
+  const recov = L > 8 ? Math.floor(L / 4) : 0, loads = L - recov;
+  // Ramp from the chosen starting intensity up to 70% in 10% steps.
+  const si = Math.max(30, Math.min(70, +startInt || 50)), all = [];
+  for (let v = si; v < 70; v += 10) all.push(v);
+  if (all[all.length - 1] !== 70) all.push(70);
+  const steps = all.slice(0, Math.max(1, loads));
+  const counts = steps.map((_, i) => Math.floor(loads / steps.length) + (i < loads % steps.length ? 1 : 0));
+  const seq = []; steps.forEach((s, i) => { for (let k = 0; k < counts[i]; k++) seq.push(s); });
+  let li = 0;
+  for (let i = 0; i < L; i++) {
+    if (recov && i % 4 === 3) { const p = seq[Math.max(0, li - 1)]; out.push(W("b" + i, "Base", "Recovery", Math.max(30, p - 10), 0, true, "Absorb the last three weeks")); }
+    else { const s = seq[li++]; out.push(W("b" + i, "Base", "Endurance", s, s >= 70 ? 5 : 0, false, note)); }
+  }
+  return out;
+}
+function buildTemplate(N, startInt) {
+  // Nominal: base 6 + build1 5 + absorb 1 + build2 3 + recovery 1 + peak 3 + taper 1 = 20 weeks.
+  const cfg = { L: 2, b1: 5, abs: 1, b2: 3, rec: 1, pk: 3 };
+  const total = () => cfg.L + cfg.b1 + cfg.abs + cfg.b2 + cfg.rec + cfg.pk + 1;
+  if (N >= 16) cfg.L = N - 14;
+  else {
+    const cuts = [() => cfg.abs = 0, () => cfg.b1 = 3, () => cfg.b2 = 2, () => cfg.pk = 2, () => cfg.L = 1, () => cfg.rec = 0, () => cfg.L = 0];
+    for (const c of cuts) { if (total() <= N) break; c(); }
+  }
+  const g80 = "Goal: 4 hours, 80 miles, strenuous climbing", g100 = "Goal: 5 hours, 100 miles, strenuous climbing", g110 = "Goal: 6 hours, 110 miles with strenuous climbing";
+  const t = baseBlock(cfg.L, startInt);
+  if (cfg.b1 === 5) t.push(W("k0", "Build 1", "Strength", 60, 10, 0, g80), W("k1", "Build 1", "Strength", 70, 15, 0, g80), W("k2", "Build 1", "Endurance", 60, 10, 0, g80), W("k3", "Build 1", "Endurance", 70, 15, 1, "Let body catch up"), W("k4", "Build 1", "Strength", 80, 20, 1, "Let body catch up"));
+  else t.push(W("k0", "Build 1", "Strength", 60, 10, 0, g80), W("k1", "Build 1", "Strength", 70, 15, 0, g80), W("k4", "Build 1", "Strength", 80, 20, 1, "Let body catch up"));
+  if (cfg.abs) t.push(W("a0", "Absorb", "Endurance", 60, 5, 0, "Lighter week before the next block"));
+  if (cfg.b2 === 3) t.push(W("m0", "Build 2", "Endurance", 70, 10, 0, g100), W("m1", "Build 2", "Strength", 80, 15, 0, g100), W("m2", "Build 2", "Strength", 90, 20, 0, g100));
+  else t.push(W("m1", "Build 2", "Strength", 80, 15, 0, g100), W("m2", "Build 2", "Strength", 90, 20, 0, g100));
+  if (cfg.rec) t.push(W("r0", "Recovery", "Recovery", 60, 10, 1, "Recovery week"));
+  if (cfg.pk === 3) t.push(W("p0", "Peak", "Strength", 80, 15, 0, g110), W("p1", "Peak", "Strength", 90, 20, 0, g110), W("p2", "Peak", "Strength", 100, 25, 0, g110));
+  else t.push(W("p1", "Peak", "Strength", 90, 20, 0, g110), W("p2", "Peak", "Strength", 100, 25, 0, g110));
+  t.push(W("t0", "Taper", "Recovery", 40, 0, 1, "Taper. Arrive fresh."));
+  return t.slice(Math.max(0, t.length - N));
+}
+const target = (T, f, int, climb) => Math.max(0, Math.ceil(T * (f * int - climb) / 100 - 1e-9));
+
+/* ---------- state ---------- */
+const defaultState = () => {
+  const t = todayN(); const start = t + ((8 - wd(t)) % 7 || 7); // next Monday
+  return { v: 1, updatedAt: 0, settings: { eventName: "Spring camp", eventDate: n2d(start + 7 * 20 + 5), startDate: n2d(start),
+    miles: 120, minutes: 420, days: [2, 4, 6] }, log: {}, moved: {}, twoRides: {}, routes: {}, archive: [] };
+};
+let S = defaultState(), view = "today", openLog = null, openSrc = "bib";
+const LS = "ride-plan-state-v1";
+try { const raw = localStorage.getItem(LS); if (raw) S = Object.assign(defaultState(), JSON.parse(raw)); } catch (e) {}
+
+/* ---------- engine ---------- */
+// Week 1 ends on the first long-ride day that leaves room for all three rides on or after the start date.
+function firstLongDay(s0, days) {
+  let fl = s0 + ((days[2] - wd(s0) + 7) % 7);
+  const earliest = Math.max((days[2] - days[0] + 7) % 7, (days[2] - days[1] + 7) % 7);
+  if (fl - earliest < s0) fl += 7;
+  return fl;
+}
+function compute() {
+  const st = S.settings, s0 = d2n(st.startDate), ev = d2n(st.eventDate), today = todayN();
+  // Weeks end on the long-ride day, so Day Three is always the last ride of its week.
+  const firstLong = firstLongDay(s0, st.days);
+  const N = Math.max(1, Math.floor((ev - (firstLong - 6)) / 7) + 1);
+  const tpl = buildTemplate(N, st.startInt);
+  const off = N - tpl.length; // weeks with no template (very short plans) are skipped at the front
+  let ready = tpl[0].int - 10;
+  const weeks = [], rides = [];
+  tpl.forEach((t, j) => {
+    const i = j + off, we = firstLong + 7 * i, ws = we - 6, last = j === tpl.length - 1;
+    const effInt = t.goal === "Recovery" ? t.int : Math.min(t.int, ready + 10);
+    const climb = Math.min(MAX_CLIMB, effInt < t.int ? Math.round(t.climb * effInt / t.int / 5) * 5 : t.climb);
+    const two = t.noD1 || !!S.twoRides[t.slot + "@" + i];
+    const wk = { i, n: i + 1, ...t, ws, we, effInt, climb, rides: [], last, eased: effInt < t.int };
+    const route = S.routes[t.slot] ?? DEFAULT_ROUTES[t.slot] ?? "";
+    wk.route = route;
+    [0, 1, 2].forEach(d => {
+      const id = `w${i}d${d}`;
+      let date;
+      if (last) date = ev - [6, 5, 3][d]; else date = we - ((st.days[2] - st.days[d] + 7) % 7);
+      if (S.moved[id]) date = d2n(S.moved[id]);
+      if (last && date < ws) date = ws;
+      const r = { id, d, week: wk, date, name: RIDE_NAMES[d], kind: RIDE_KIND[d],
+        miles: target(st.miles, F_MILES[d], effInt, climb), minutes: target(st.minutes, F_MIN[d], effInt, climb),
+        planMiles: target(st.miles, F_MILES[d], t.int, t.climb), planMinutes: target(st.minutes, F_MIN[d], t.int, t.climb),
+        dropped: d === 0 && two, log: S.log[id] || null };
+      if (last && d === 0) r.dropped = true;
+      if (date < s0) { r.dropped = true; r.preStart = true; }
+      r.ratio = ratio(r, r.log);
+      wk.rides.push(r);
+      if (!r.dropped) rides.push(r);
+    });
+    const act = wk.rides.filter(r => !r.dropped);
+    const long = wk.rides[2];
+    wk.planMin = act.reduce((a, r) => a + r.minutes, 0);
+    wk.planMiles = act.reduce((a, r) => a + r.miles, 0);
+    wk.doneMin = wk.rides.reduce((a, r) => a + credMin(r.log), 0);
+    wk.doneMiles = wk.rides.reduce((a, r) => a + (r.log && !r.log.stationary ? (+r.log.miles || 0) : 0), 0);
+    wk.longDone = wk.rides.some(r => r.log && ratio(long, r.log) >= 0.85);
+    wk.ended = we < today; wk.current = ws <= today && today <= we; wk.future = ws > today;
+    if (wk.ended) {
+      const vol = wk.planMin ? wk.doneMin / wk.planMin : 0;
+      wk.result = wk.longDone ? "complete" : vol >= 0.5 ? "partial" : "missed";
+      if (t.goal !== "Recovery") {
+        if (wk.result === "complete") ready = Math.max(ready, effInt);
+        else if (wk.result === "missed") ready = Math.max(40, ready - 10);
+      }
+    } else if (t.goal !== "Recovery") ready = Math.max(ready, effInt); // projection: assume the week gets done
+    weeks.push(wk);
+  });
+  rides.sort((a, b) => a.date - b.date || a.d - b.d);
+  return { weeks, rides, N, ev, s0, today, skipped: off };
+}
+function credMin(l) { if (!l || l.status === "missed") return 0; return (+l.minutes || 0) * (l.stationary ? 1.25 : 1); }
+function ratio(r, l) {
+  if (!l || l.status === "missed") return 0;
+  const m = r.minutes ? credMin(l) / r.minutes : 1;
+  if (l.stationary) return m;
+  const mi = r.miles ? (+l.miles || 0) / r.miles : 1;
+  return Math.max(m, mi);
+}
+const climbWord = c => c <= 0 ? "Flat" : c <= 5 ? "Rolling" : c <= 10 ? "Some climbing" : c <= 15 ? "Hilly" : c <= 20 ? "Strenuous climbing" : "Max climbing";
+const phaseVar = g => g === "Strength" ? "var(--strength)" : g === "Recovery" ? "var(--recovery)" : "var(--endurance)";
+const phaseCls = g => g.toLowerCase();
+
+/* ---------- persistence: shared store (owner only) with a local copy ---------- */
+let db = null, docRef = null, writing = false, pending = false, timer = null;
+function save(msg) {
+  S.updatedAt = Date.now();
+  try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+  if (msg) toast(msg);
+  render();
+  if (!docRef && !(HOSTED && strava.signedIn)) return;
+  pending = true; clearTimeout(timer); timer = setTimeout(flush, 700);
+}
+async function flush() {
+  if (writing || !pending || (!docRef && !(HOSTED && strava.signedIn))) return;
+  writing = true; pending = false;
+  try {
+    if (docRef) await docRef.set(JSON.parse(JSON.stringify(S)));
+    else {
+      const r = await fetch("/api/state", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(S) });
+      if (r.status === 409) { const j = await r.json(); adopt(j.state); }
+      else if (!r.ok) throw { code: "unavailable" };
+    }
+    setSync("Saved to your account");
+  }
+  catch (e) { setSync(e && e.code === "invalid_argument" ? "Read-only: only the plan's owner can save changes" : "Saved on this device only. Will retry."); if (e && e.code !== "invalid_argument") pending = true; }
+  writing = false;
+  if (pending) timer = setTimeout(flush, 3000);
+}
+function setSync(t) { document.getElementById("sync").textContent = t; }
+function adopt(remote) {
+  S = Object.assign(defaultState(), JSON.parse(JSON.stringify(remote)));
+  try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+  render();
+}
+// Hosted copy (its own website) talks to /api; the Claude artifact copy uses the artifact store.
+const HOSTED = !window.claude;
+const strava = { signedIn: false, name: "", syncing: false, lastSync: "" };
+async function hostedBoot() {
+  setSync("Saved on this device");
+  try {
+    const me = await (await fetch("/api/me", { cache: "no-store" })).json();
+    strava.signedIn = !!me.signedIn; strava.name = me.firstname || "";
+  } catch (e) { render(); return; }
+  const qs = new URLSearchParams(location.search).get("strava");
+  if (qs) { history.replaceState(null, "", location.pathname); toast({ connected: "Strava connected", denied: "Strava access was declined", noscope: "Allow activity access on the Strava screen to import rides", failed: "Strava sign-in didn't finish. Try again." }[qs] || ""); }
+  if (strava.signedIn) {
+    try {
+      const j = await (await fetch("/api/state", { cache: "no-store" })).json();
+      if (j.state && (j.state.updatedAt || 0) > (S.updatedAt || 0)) adopt(j.state);
+      else if (S.updatedAt) { pending = true; flush(); }
+      setSync("Synced with your account");
+    } catch (e) { setSync("Saved on this device only"); }
+    await syncStrava(true);
+  }
+  render();
+}
+async function syncStrava(quiet) {
+  if (!strava.signedIn || strava.syncing) return;
+  strava.syncing = true; render();
+  try {
+    const r = await fetch("/api/activities?after=" + encodeURIComponent(S.settings.startDate), { cache: "no-store" });
+    if (r.status === 401) { strava.signedIn = false; toast("Reconnect Strava to keep importing rides"); return; }
+    if (!r.ok) { if (!quiet) toast(r.status === 429 ? "Strava is busy. Try again in a few minutes." : "Couldn't reach Strava. Try again later."); return; }
+    const { rides } = await r.json();
+    const n = applyStrava(rides);
+    strava.lastSync = "just now";
+    if (n) save(`Imported ${n} ride${n === 1 ? "" : "s"} from Strava`); else if (!quiet) toast("No new rides on Strava");
+  } catch (e) { if (!quiet) toast("Couldn't reach Strava. Try again later."); }
+  finally { strava.syncing = false; render(); }
+}
+// Match each Strava ride to an open planned ride in the same week: same day first, else the closest target.
+function applyStrava(acts) {
+  const used = new Set(Object.values(S.log).map(l => l.activityId).filter(Boolean));
+  let n = 0;
+  acts.slice().sort((a, b) => a.date < b.date ? -1 : 1).forEach(a => {
+    if (used.has(a.id) || !a.minutes) return;
+    const P = compute(), d = d2n(a.date);
+    const wk = P.weeks.find(w => d >= w.ws && d <= w.we);
+    if (!wk) return;
+    const open = wk.rides.filter(r => !r.dropped && !S.log[r.id]);
+    const l = { status: "done", miles: a.indoor ? 0 : a.miles, minutes: a.minutes, stationary: a.indoor, date: a.date, activityId: a.id, source: "strava", name: String(a.name || "").slice(0, 80) };
+    const long = wk.rides[2];
+    let pick = open.find(r => r.date === d);
+    // A long ride pushed a day or two late still counts for the week it belonged to.
+    const prev = P.weeks.find(w => w.we === wk.ws - 1), pl = prev && prev.rides[2];
+    if (!pick && pl && !S.log[pl.id] && !pl.dropped && d - pl.date <= 2 && ratio(pl, l) >= 0.85) pick = pl;
+    if (!pick && open.includes(long) && ratio(long, l) >= 0.85) pick = long;
+    if (!pick && !open.length) return;
+    if (!pick) pick = open.slice().sort((x, y) => Math.abs(x.minutes - credMin(l)) - Math.abs(y.minutes - credMin(l)))[0];
+    S.log[pick.id] = l; used.add(a.id); n++;
+  });
+  return n;
+}
+if (HOSTED) hostedBoot();
+else (async () => {
+  setSync("Saved on this device");
+  try {
+    db = await window.claude?.use?.("db");
+    if (!db) return;
+    docRef = db.doc("athlete/state");
+    let first = true;
+    const to = setTimeout(() => setSync("Can't reach your saved plan yet. Changes stay on this device for now."), 10000);
+    docRef.onSnapshot(snap => {
+      if (snap.metadata.hasPendingWrites) return;
+      if (!snap.metadata.fromCache) clearTimeout(to);
+      const remote = snap.exists ? snap.data() : null;
+      if (remote && (remote.updatedAt || 0) > (S.updatedAt || 0)) adopt(remote); else if (first && !snap.metadata.fromCache && (!remote || (S.updatedAt || 0) > (remote.updatedAt || 0)) && S.updatedAt) {
+        pending = true; flush();
+      }
+      if (!snap.metadata.fromCache) { first = false; setSync("Synced with your account"); }
+    }, () => setSync("Saved on this device only"));
+  } catch (e) {}
+})();
+
+/* ---------- UI ---------- */
+const $v = document.getElementById("view");
+function toast(t) { const el = document.getElementById("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2200); }
+document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => { view = b.dataset.view; openLog = null; render(); try { localStorage.setItem(LS + "-view", view); } catch (e) {} }));
+try { const v = localStorage.getItem(LS + "-view"); if (v) view = v; } catch (e) {}
+
+function render() {
+  const P = compute();
+  document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === view)));
+  const daysTo = P.ev - P.today;
+  document.getElementById("eventLine").innerHTML = `<b>${esc(S.settings.eventName || "Event")}</b> · ${fmtL(P.ev)} · ${daysTo > 0 ? `${daysTo} days to go` : daysTo === 0 ? "today" : "done"}`;
+  $v.innerHTML = view === "plan" ? planView(P) : view === "setup" ? setupView(P) : todayView(P);
+  wire(P);
+}
+
+function statusChip(r) {
+  const l = r.log;
+  if (r.preStart) return `<span class="chip">Before start</span>`;
+  if (r.dropped) return `<span class="chip">Dropped</span>`;
+  if (!l) return r.date < todayN() ? `<span class="chip warn">Not logged</span>` : "";
+  if (l.status === "missed") return `<span class="chip bad">Missed</span>`;
+  const p = Math.round(r.ratio * 100);
+  return r.ratio >= 0.85 ? `<span class="chip ok">Done${p > 100 ? " · " + p + "%" : ""}</span>` : `<span class="chip warn">Partial · ${p}%</span>`;
+}
+function logSummary(l) {
+  if (!l || l.status === "missed") return "";
+  return (l.stationary ? `${hm(l.minutes)} on the trainer (counts as ${hm(credMin(l))})` : `${+l.miles || 0} mi in ${hm(l.minutes)}`) + (l.source === "strava" ? " · Strava" : "");
+}
+
+function todayView(P) {
+  const t = P.today;
+  const next = P.rides.find(r => !r.log && r.date >= t);
+  const overdue = P.rides.filter(r => !r.log && r.date < t && r.date >= t - 10);
+  const cw = P.weeks.find(w => w.current) || (P.today < P.s0 ? P.weeks[0] : null);
+  let h = "";
+  if (HOSTED) h += strava.signedIn
+    ? `<div class="row" style="justify-content:space-between;align-items:center"><span class="sync">Strava${strava.name ? " · " + esc(strava.name) : ""}${strava.lastSync ? " · synced " + strava.lastSync : ""}</span><button class="btn small" data-act="sync" ${strava.syncing ? "disabled" : ""}>${strava.syncing ? "Syncing…" : "Sync from Strava"}</button></div>`
+    : `<section class="panel"><div class="row" style="justify-content:space-between;align-items:center"><p class="note" style="margin:0">Connect Strava and finished rides log themselves.</p><a class="btn primary" href="/api/strava/login" style="text-decoration:none">Connect Strava</a></div></section>`;
+  if (overdue.length) {
+    h += `<section class="panel alert"><h3>Log ${overdue.length === 1 ? "this ride" : "these rides"} first</h3>
+      <p class="note">The plan can only adjust once it knows what happened.</p><div class="rides">${overdue.map(rideRow).join("")}</div></section>`;
+  }
+  if (next) h += bib(next, P);
+  else if (P.ev >= t) h += `<section class="bib" style="--phase:var(--accent)"><i class="pin tl"></i><i class="pin tr"></i><i class="pin bl"></i><i class="pin br"></i>
+    <div class="label">Up next</div><h2 style="font-size:40px;margin-top:6px">${esc(S.settings.eventName || "Event")}</h2><p class="note">${fmtL(P.ev)}. Training is done. Ride easy, sleep well, eat well.</p></section>`;
+  else h += `<section class="panel"><h3>${esc(S.settings.eventName)} is behind you</h3><p class="note">Set a new event and start date in Setup to lay out the next plan.</p></section>`;
+  if (cw) h += weekPanel(cw, P);
+  return `<div class="wrap" style="gap:16px">${h}</div>`;
+}
+
+function bib(r, P) {
+  const w = r.week, t = P.today;
+  const rel = r.date === t ? "Today" : r.date === t + 1 ? "Tomorrow" : `In ${r.date - t} days`;
+  const notes = [];
+  if (r.d === 2) notes.push("<b>This is the week's minimum.</b> If only one ride happens this week, make it this one.");
+  const longMissed = w.rides[2].log && w.rides[2].ratio < 0.85 && !w.longDone;
+  if (longMissed && r.d !== 2 && !w.ended) notes.push(`<b>The long ride came up short.</b> Stretch this ride toward ${w.rides[2].miles} mi / ${hm(w.rides[2].minutes)} if you can and it will count for the week.`);
+  if (w.eased) {
+    const rejoin = P.weeks.find(x => x.i > w.i && !x.eased);
+    notes.push(`<b>Eased back</b> from ${w.int}% to ${w.effInt}% intensity after missed training${rejoin ? `. Back on the original schedule by week ${rejoin.n}` : ""}.`);
+  }
+  if (r.d === 0) notes.push("Day One is the one to drop if the week gets crowded.");
+  notes.push(`On the trainer instead: ${hm(Math.ceil(r.minutes / 1.25))} counts as the full ${hm(r.minutes)}.`);
+  const route = r.d === 2 && w.route ? `<span class="chip">Route: ${esc(w.route)}</span>` : "";
+  return `<section class="bib" style="--phase:${phaseVar(w.goal)}"><i class="pin tl"></i><i class="pin tr"></i><i class="pin bl"></i><i class="pin br"></i>
+    <div class="when"><div><div class="label">Next ride · ${rel}</div><div class="day">${fmtL(r.date)} · ${r.name}, ${r.kind.toLowerCase()}</div></div>
+      <div class="label num">Week ${w.n} of ${P.N}</div></div>
+    <div class="figures"><div class="fig"><b>${r.miles}<small>mi</small></b><span class="label">Distance</span></div>
+      <div class="fig"><b>${hm(r.minutes).replace(/(\d+)h (\d+)m/, "$1<small>h</small>$2<small>m</small>").replace(/^(\d+)m$/, "$1<small>m</small>")}</b><span class="label">Time</span></div></div>
+    <div class="chips"><span class="chip ${phaseCls(w.goal)}"><i class="dot"></i>${w.goal}</span><span class="chip">${w.climb}% climbing · ${climbWord(w.climb)}</span>${route}</div>
+    ${notes.map(n => `<p class="note">${n}</p>`).join("")}
+    ${logBlock(r, "bib")}
+  </section>`;
+}
+
+function logBlock(r, src) {
+  const open = openLog === r.id && openSrc === src, l = r.log || {};
+  if (!open) return `<div class="actions">
+      <button class="btn primary" data-act="done" data-id="${r.id}">Rode it as planned</button>
+      <button class="btn" data-act="openlog" data-id="${r.id}">Log different numbers</button>
+      <button class="btn" data-act="missed" data-id="${r.id}">Missed it</button>
+      <button class="btn ghost" data-act="openmove" data-id="${r.id}">Move</button></div>${openLog === "move:" + r.id && openSrc === src ? moveForm(r) : ""}`;
+  return `<form class="logform" data-form="log" data-id="${r.id}">
+    <div class="row"><div class="field"><label class="label" for="lm-${r.id}">Miles</label><input id="lm-${r.id}" name="miles" type="number" min="0" step="0.1" inputmode="decimal" value="${esc(l.miles ?? "")}" placeholder="${r.miles}"></div>
+    <div class="field"><label class="label" for="lt-${r.id}">Minutes</label><input id="lt-${r.id}" name="minutes" type="number" min="0" step="1" inputmode="numeric" value="${esc(l.minutes ?? "")}" placeholder="${r.minutes}"></div>
+    <div class="field"><label class="label" for="ld-${r.id}">Date</label><input id="ld-${r.id}" name="date" type="date" value="${n2d(l.date ? d2n(l.date) : Math.min(r.date, todayN()))}"></div></div>
+    <label class="check"><input type="checkbox" name="stationary" ${l.stationary ? "checked" : ""}> Stationary bike (minutes count ×1.25)</label>
+    <div class="actions" style="margin-top:0"><button class="btn primary" type="submit">Save ride</button><button class="btn ghost" type="button" data-act="cancel">Cancel</button>
+    ${r.log ? `<button class="btn ghost" type="button" data-act="clear" data-id="${r.id}">Clear log</button>` : ""}</div></form>`;
+}
+function moveForm(r) {
+  return `<form class="logform" data-form="move" data-id="${r.id}"><div class="row"><div class="field"><label class="label" for="mv-${r.id}">New date</label>
+    <input id="mv-${r.id}" name="date" type="date" value="${n2d(r.date)}"></div><button class="btn primary" type="submit">Move ride</button><button class="btn ghost" type="button" data-act="cancel">Cancel</button></div>
+    <p class="note" style="margin:0">Moving a ride keeps its targets. Missed the long ride? Move it a few days later instead of skipping it.</p></form>`;
+}
+
+function rideRow(r) {
+  const editing = openLog === r.id && openSrc === "row";
+  const sub = r.log ? logSummary(r.log) : `${r.miles} mi · ${hm(r.minutes)}`;
+  return `<div class="ride ${r.dropped ? "dropped" : ""}"><div class="d">${WD[wd(r.date)]}<span>${fmt(r.date)}</span></div>
+    <div class="t"><b>${r.name}</b> <span class="muted">· ${r.kind.toLowerCase()}</span><div class="muted num" style="font-size:13.5px">${sub}${r.log && r.log.status !== "missed" ? ` <span class="muted">of ${r.miles} mi · ${hm(r.minutes)}</span>` : ""}</div>
+    ${editing ? logBlock(r, "row") : ""}${openLog === "move:" + r.id && openSrc === "row" ? moveForm(r) : ""}</div>
+    <div class="act chips">${statusChip(r)}${r.dropped ? "" : `<button class="btn small ghost" data-act="${r.log ? "openlog" : "openrow"}" data-id="${r.id}">${r.log ? "Edit" : "Log"}</button>`}${r.dropped || r.log ? "" : `<button class="btn small ghost" data-act="openmove" data-id="${r.id}">Move</button>`}</div></div>`;
+}
+
+function weekPanel(w, P) {
+  const two = !!S.twoRides[w.slot + "@" + w.i];
+  const minPct = w.planMin ? Math.min(100, Math.round(w.doneMin / w.planMin * 100)) : 0;
+  const miPct = w.planMiles ? Math.min(100, Math.round(w.doneMiles / w.planMiles * 100)) : 0;
+  return `<section class="panel"><div class="when" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline">
+      <h3>Week ${w.n} · ${fmt(w.ws)} to ${fmt(w.we)}</h3><span class="chip ${phaseCls(w.goal)}"><i class="dot"></i>${w.block} · ${w.goal}</span></div>
+    ${w.note ? `<p class="note" style="margin:0">${esc(w.note)}</p>` : ""}
+    <div class="stats"><div class="stat"><span class="label">Time</span><b>${hm(w.doneMin)}</b><span class="muted num" style="font-size:13px">of ${hm(w.planMin)}</span><div class="bar"><i style="width:${minPct}%"></i></div></div>
+      <div class="stat"><span class="label">Distance</span><b>${Math.round(w.doneMiles)} mi</b><span class="muted num" style="font-size:13px">of ${w.planMiles} mi</span><div class="bar"><i style="width:${miPct}%"></i></div></div>
+      <div class="stat"><span class="label">Intensity</span><b>${w.effInt}%</b><span class="muted" style="font-size:13px">${w.eased ? `eased from ${w.int}%` : `${w.climb}% climbing`}</span></div></div>
+    <div class="rides">${w.rides.map(rideRow).join("")}</div>
+    ${w.noD1 || w.last ? "" : `<label class="check"><input type="checkbox" data-act="two" data-key="${w.slot}@${w.i}" ${two ? "checked" : ""}> Only two rides fit this week (drops Day One)</label>`}
+  </section>`;
+}
+
+/* Chart view settings: weeks or days, how many weeks to show, and which week the window starts at. */
+const CH = { mode: "weeks", span: 0, start: -1, metric: "pct" };
+try { Object.assign(CH, JSON.parse(localStorage.getItem(LS + "-chart") || "{}")); } catch (e) {}
+const saveCH = () => { try { localStorage.setItem(LS + "-chart", JSON.stringify(CH)); } catch (e) {} };
+function chartWindow(P) {
+  const n = P.weeks.length, span = CH.span >= 1 && CH.span <= n ? CH.span : n;
+  const cur = Math.max(0, P.weeks.findIndex(w => w.current));
+  let start = CH.start < 0 ? cur - Math.floor((span - 1) / 2) : CH.start;
+  start = Math.max(0, Math.min(n - span, start));
+  return { span, start, n, vis: P.weeks.slice(start, start + span) };
+}
+const resultColor = w => w.result === "complete" ? "var(--ok)" : w.result === "partial" ? "var(--warn)" : "var(--bad)";
+// Chart measure: % of your targets, distance (mi) or time (h).
+const MET = {
+  pct: { label: "%", wk: w => [w.effInt, null, w.eased ? w.int : null], day: (r, st) => [r.minutes / st.minutes * 100, credMin(r.log) / st.minutes * 100], tick: v => `${Math.round(v)}%`, txt: v => `${Math.round(v)}%` },
+  dist: { label: "Distance", wk: w => [w.planMiles, w.doneMiles, null], day: r => [r.miles, r.log && !r.log.stationary ? +r.log.miles || 0 : 0], tick: v => `${Math.round(v)}`, txt: v => `${Math.round(v)} mi`, unit: "mi" },
+  time: { label: "Time", wk: w => [w.planMin, w.doneMin, null], day: r => [r.minutes, credMin(r.log)], tick: v => `${Math.round(v / 60 * 10) / 10}h`, txt: v => hm(v) },
+};
+function niceTop(v, metric) {
+  if (metric === "pct") return Math.max(100, Math.ceil(v / 25) * 25);
+  if (metric === "time") return Math.max(60, Math.ceil(v / 120) * 120);
+  return Math.max(20, Math.ceil(v / 50) * 50);
+}
+function chart(P) {
+  // The whole plan is always drawn; zoom sets how many weeks fit the box, and the box scrolls sideways through the rest.
+  const { span } = chartWindow(P), vis = P.weeks, M = MET[CH.metric] || MET.pct, metric = MET[CH.metric] ? CH.metric : "pct";
+  const viewW = Math.round(Math.max(300, Math.min(720, (document.querySelector(".wrap")?.clientWidth || 700) - 38)));
+  const days = CH.mode === "days" ? vis[vis.length - 1].we - vis[0].ws + 1 : 0;
+  const padL = 44, padR = CH.mode === "days" ? 40 : 12, padT = 18, H = 170, padB = 32;
+  const viewPlot = viewW - padL - padR;
+  const weekPx = CH.mode === "days" ? Math.max(viewPlot / span / 7, 9) * 7 : Math.max(viewPlot / span, 30);
+  const plotW = vis.length * weekPx, Wd = padL + padR + plotW;
+  chart.weekPx = weekPx;
+  let s = `<svg width="${Wd}" height="${padT + H + padB}" viewBox="0 0 ${Wd} ${padT + H + padB}" role="img" aria-label="${CH.mode === "days" ? "Daily rides" : "Weekly plan"} by ${M.label.toLowerCase()}">`;
+  const txt = (x, y, t, a = "middle", extra = "") => `<text x="${x}" y="${y}" text-anchor="${a}" font-size="11" fill="var(--muted)" ${extra}>${t}</text>`;
+  let axL = "", axR = "";
+  const grid = (top, fy) => [0, top / 2, top].forEach(v => { s += `<line x1="${padL - 4}" x2="${Wd - padR}" y1="${fy(v)}" y2="${fy(v)}" stroke="var(--line)"/>`; axL += txt(padL - 8, fy(v) + 4, M.tick(v), "end"); });
+  if (CH.mode === "weeks") {
+    const vals = P.weeks.map(M.wk), top = niceTop(Math.max(...vals.map(v => Math.max(v[0], v[1] || 0, v[2] || 0))), metric);
+    const fy = v => padT + H - Math.min(1, v / top) * H; grid(top, fy);
+    const slot = weekPx, bw = Math.min(slot * 0.78, 90), every = Math.max(1, Math.ceil(26 / slot));
+    vis.forEach((w, k) => {
+      const [plan, done, orig] = M.wk(w), x = padL + k * slot + (slot - bw) / 2, col = phaseVar(w.goal);
+      if (w.current) s += `<rect x="${padL + k * slot + 1}" y="${padT - 10}" width="${slot - 2}" height="${H + 10}" rx="4" fill="var(--sunk)" data-current="${padL + k * slot}"/>`;
+      if (orig) s += `<rect x="${x + .5}" y="${fy(orig)}" width="${bw - 1}" height="${padT + H - fy(orig)}" rx="2" fill="none" stroke="var(--muted)" stroke-dasharray="3 2"/>`;
+      if (done === null) s += `<rect x="${x}" y="${fy(plan)}" width="${bw}" height="${padT + H - fy(plan)}" rx="2" fill="${col}" opacity="${w.ended && w.result === "missed" ? .35 : 1}"/>`;
+      else {
+        s += `<rect x="${x + .6}" y="${fy(plan)}" width="${bw - 1.2}" height="${padT + H - fy(plan)}" rx="2" fill="var(--surface)" stroke="${col}" stroke-width="1.2"/>`;
+        if (done > 0) s += `<rect x="${x}" y="${fy(done)}" width="${bw}" height="${padT + H - fy(done)}" rx="2" fill="${col}"/>`;
+      }
+      const topV = Math.max(plan, done || 0);
+      if (w.ended) s += `<circle cx="${x + bw / 2}" cy="${fy(topV) - 8}" r="3.5" fill="${resultColor(w)}"/>`;
+      if (slot >= 44) s += `<text x="${x + bw / 2}" y="${fy(topV) - (w.ended ? 16 : 6)}" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">${done ? M.txt(done) + " / " : ""}${M.txt(plan)}</text>`;
+      if (k % every === 0) s += txt(x + bw / 2, padT + H + 16, slot >= 90 ? `Wk ${w.n} · ${fmt(w.ws)}` : w.n);
+    });
+  } else {
+    // Days: one bar per ride (hollow = planned, filled = ridden), each week's intensity as a band on the right-hand % scale.
+    const d0 = vis[0].ws, slot = plotW / days, bw = Math.max(2, Math.min(slot * 0.7, 46));
+    const all = P.weeks.flatMap(w => w.rides.filter(r => !r.dropped).map(r => M.day(r, S.settings)));
+    const top = niceTop(Math.max(...all.map(v => Math.max(v[0], v[1]))), metric), fy = v => padT + H - Math.min(1, v / top) * H;
+    const yi = v => padT + H - (v / 100) * H;
+    grid(top, fy);
+    if (metric !== "pct") [0, 50, 100].forEach(v => axR += txt(8, yi(v) + 4, v + "%", "start"));
+    const today = P.today;
+    vis.forEach(w => {
+      const x0 = padL + (w.ws - d0) * slot, col = phaseVar(w.goal), yb = metric === "pct" ? fy(w.effInt) : yi(w.effInt);
+      if (w.current) s += `<rect x="${x0}" y="${padT - 10}" width="0" height="0" data-current="${x0}"/>`;
+      s += `<rect x="${x0 + 1}" y="${yb}" width="${slot * 7 - 2}" height="${padT + H - yb}" fill="${col}" opacity=".16"/><line x1="${x0 + 1}" x2="${x0 + slot * 7 - 1}" y1="${yb}" y2="${yb}" stroke="${col}" stroke-width="2"/>`;
+      if (slot * 7 >= 34 || w.n % 2 === 1) s += txt(x0 + slot * 3.5, padT + H + (slot >= 26 ? 28 : 16), slot * 7 >= 110 ? `Wk ${w.n} · ${w.effInt}%` : w.n);
+      w.rides.forEach(r => {
+        if (r.dropped) return;
+        const [plan, done] = M.day(r, S.settings), cx = padL + (r.date - d0 + .5) * slot, x = cx - bw / 2;
+        s += `<rect x="${x + .6}" y="${fy(plan)}" width="${bw - 1.2}" height="${padT + H - fy(plan)}" rx="2" fill="var(--surface)" stroke="${col}" stroke-width="1.2"/>`;
+        if (done > 0) s += `<rect x="${x}" y="${fy(done)}" width="${bw}" height="${padT + H - fy(done)}" rx="2" fill="${col}"/>`;
+        else if (r.log && r.log.status === "missed") s += `<text x="${cx}" y="${padT + H - 4}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--bad)">×</text>`;
+        if (slot >= 40) s += `<text x="${cx}" y="${fy(Math.max(plan, done)) - 6}" text-anchor="middle" font-size="11" font-weight="600" fill="var(--ink)">${M.txt(done || plan)}</text>`;
+      });
+      if (slot >= 26) for (let k = 0; k < 7; k++) s += txt(x0 + (k + .5) * slot, padT + H + 14, `${WD[wd(w.ws + k)][0]}${slot >= 40 ? " " + new Date((w.ws + k) * DAY).getUTCDate() : ""}`, "middle", 'font-size="10"');
+    });
+    if (today >= d0 && today < d0 + days) s += `<line x1="${padL + (today - d0 + .5) * slot}" x2="${padL + (today - d0 + .5) * slot}" y1="${padT - 10}" y2="${padT + H}" stroke="var(--accent)" stroke-dasharray="2 3"/>`;
+  }
+  const hh = padT + H + padB;
+  chart.axes = `<svg class="ax ax-l" width="${padL - 2}" height="${hh}" aria-hidden="true">${axL}</svg>` + (axR ? `<svg class="ax ax-r" width="${padR}" height="${hh}" aria-hidden="true">${axR}</svg>` : "");
+  return s + `</svg>`;
+}
+function chartLegend() {
+  const metric = MET[CH.metric] ? CH.metric : "pct";
+  const pick = `<div class="seg" role="group" aria-label="Chart measure">${Object.entries(MET).map(([k, m]) => `<button data-metric="${k}" aria-pressed="${k === metric}">${m.label}</button>`).join("")}</div>`;
+  const phases = `<span><i style="background:var(--endurance)"></i>Endurance</span><span><i style="background:var(--strength)"></i>Strength</span><span><i style="background:var(--recovery)"></i>Recovery</span>`;
+  const solid = CH.mode === "weeks" && metric === "pct";
+  const extra = solid ? `<span><i style="border:1px dashed var(--muted)"></i>Original plan where eased back</span>`
+    : `<span><i style="border:1.5px solid var(--muted)"></i>Planned</span><span><i style="background:var(--muted)"></i>Ridden</span>${CH.mode === "days" ? `<span><i style="background:var(--muted);opacity:.3"></i>Week intensity${metric === "pct" ? "" : " (right scale)"}</span>` : ""}`;
+  const note = metric === "pct" && CH.mode === "days" ? `<span>Ride bars as % of your target ride time</span>` : metric !== "pct" && CH.mode === "weeks" ? `<span>Bars are week totals (all rides)</span>` : "";
+  return pick + phases + extra + note;
+}
+function chartLabel(P) {
+  const { span, n, vis } = chartWindow(P);
+  return span === n ? `All ${n} weeks` : span === 1 ? `Week ${vis[0].n} · ${fmt(vis[0].ws)} to ${fmt(vis[0].we)}` : `Weeks ${vis[0].n} to ${vis[vis.length - 1].n} · ${fmt(vis[0].ws)} to ${fmt(vis[vis.length - 1].we)}`;
+}
+function chartControls(P) {
+  const { span, n, start } = chartWindow(P);
+  return `<div class="chartctl">
+    <div class="seg" role="group" aria-label="Chart unit"><button data-chart="weeks" aria-pressed="${CH.mode === "weeks"}">Weeks</button><button data-chart="days" aria-pressed="${CH.mode === "days"}">Days</button></div>
+    <div class="zoom"><span class="label">1 wk</span><input id="chart-zoom" type="range" min="1" max="${n}" step="1" value="${span}" aria-label="Weeks shown"><button class="btn small ghost" data-chart="all">All</button></div>
+    <div class="pan"><button class="btn small" data-chart="prev" aria-label="Earlier weeks" ${start <= 0 ? "disabled" : ""}>‹</button><span class="num" id="chart-label">${chartLabel(P)}</span><button class="btn small" data-chart="next" aria-label="Later weeks" ${start + span >= n ? "disabled" : ""}>›</button></div>
+  </div>`;
+}
+let rzT; window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(() => { if (view === "plan") redrawChart(compute()); }, 150); });
+function scrollChart(box, P) {
+  box.scrollLeft = chartWindow(P).start * (chart.weekPx || 30);
+}
+function chartNav(P) {
+  const { span, n, start } = chartWindow(P);
+  document.getElementById("chart-label").textContent = chartLabel(P);
+  document.querySelector('[data-chart="prev"]').disabled = start <= 0;
+  document.querySelector('[data-chart="next"]').disabled = start + span >= n;
+}
+const DRAG = { box: null, sx: 0, sl: 0 };
+window.addEventListener("pointermove", e => { if (DRAG.box) DRAG.box.scrollLeft = DRAG.sl - (e.clientX - DRAG.sx); });
+window.addEventListener("pointerup", () => { if (DRAG.box) DRAG.box.classList.remove("dragging"); DRAG.box = null; });
+let scrollSaveT;
+function wireChartBox(P) {
+  const box = document.getElementById("chartbox"); if (!box) return;
+  scrollChart(box, P);
+  box.addEventListener("scroll", () => {
+    const { n, span } = chartWindow(P);
+    const st = Math.max(0, Math.min(n - span, Math.round(box.scrollLeft / (chart.weekPx || 30))));
+    if (st !== CH.start) { CH.start = st; chartNav(P); }
+    clearTimeout(scrollSaveT); scrollSaveT = setTimeout(saveCH, 400);
+  }, { passive: true });
+  box.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse") return; DRAG.box = box; DRAG.sx = e.clientX; DRAG.sl = box.scrollLeft; box.classList.add("dragging"); });
+  // A plain mouse wheel scrolls the chart sideways when it is wider than its box.
+  box.addEventListener("wheel", e => { if (box.scrollWidth > box.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.ctrlKey) { const before = box.scrollLeft; box.scrollLeft += e.deltaY; if (box.scrollLeft !== before) e.preventDefault(); } }, { passive: false });
+  wireMetric();
+}
+function wireMetric() {
+  document.querySelectorAll("[data-metric]").forEach(b => b.addEventListener("click", () => { CH.metric = b.dataset.metric; saveCH(); redrawChart(compute()); }));
+}
+function redrawChart(P) {
+  const box = document.getElementById("chartbox"); if (!box) return;
+  const { span, start } = chartWindow(P);
+  CH.start = start;
+  box.innerHTML = chart(P); document.getElementById("chart-axes").innerHTML = chart.axes;
+  document.getElementById("chart-legend").innerHTML = chartLegend(); wireMetric();
+  scrollChart(box, P); chartNav(P);
+  document.querySelectorAll('[data-chart="weeks"],[data-chart="days"]').forEach(b => b.setAttribute("aria-pressed", String(b.dataset.chart === CH.mode)));
+  const z = document.getElementById("chart-zoom"); if (+z.value !== span) z.value = span;
+}
+
+function planView(P) {
+  const st = S.settings;
+  const done = P.weeks.filter(w => w.ended);
+  const comp = done.filter(w => w.result === "complete").length;
+  let h = `<section class="panel"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline"><h2>${P.N} weeks to ${esc(st.eventName)}</h2>
+    <span class="muted num">${fmt(P.s0)} to ${fmt(P.ev)}${done.length ? ` · ${comp} of ${done.length} weeks complete` : ""}</span></div>
+    ${chartControls(P)}
+    <div class="chartwrap"><div class="chartbox" id="chartbox">${chart(P)}</div><div id="chart-axes">${chart.axes}</div></div>
+    <div class="legend" id="chart-legend">${chartLegend()}</div>
+    ${P.skipped ? `<p class="note" style="margin:0">Only ${P.N} weeks: the plan starts partway into the build. 9 weeks or more gives a complete cycle; 20 matches your original sheet.</p>` : ""}</section>`;
+  h += `<div class="weeks">${P.weeks.map(w => {
+    const res = w.ended ? `<span class="chip ${w.result === "complete" ? "ok" : w.result === "partial" ? "warn" : "bad"}">${w.result === "complete" ? "Complete" : w.result === "partial" ? "Partial" : "Missed"}</span>` : w.current ? `<span class="chip">This week</span>` : "";
+    return `<details class="week ${w.current ? "current" : ""}" style="--phase:${phaseVar(w.goal)}" ${w.current ? "open" : ""}><summary>
+      <div class="wk num">${w.n}</div>
+      <div style="min-width:0"><b>${w.block}</b> <span class="muted">· ${w.goal} · ${fmt(w.ws)}</span><div class="chips" style="margin-top:4px">${res}<span class="chip">${w.climb}% climbing</span>${w.route ? `<span class="chip">${esc(w.route)}</span>` : ""}</div></div>
+      <div class="wtot"><div><b>${w.planMiles}<small>mi</small></b><span class="label">Week total</span></div><div><b>${hm(w.planMin).replace(/(\d+)h (\d+)m/, "$1<small>h</small>$2<small>m</small>")}</b><span class="label">Week total</span></div>
+        <div class="intens">${w.effInt}%<span class="label">${w.eased ? `<s>${w.int}%</s> eased` : "Intensity"}</span></div></div></summary>
+      <div class="body">${w.note ? `<p class="note" style="margin:0">${esc(w.note)}</p>` : ""}
+        <div class="rides">${w.rides.map(rideRow).join("")}</div>
+        <label class="label" for="rt-${w.i}">Long ride route</label><input class="routein" id="rt-${w.i}" data-route="${w.slot}" value="${esc(w.route)}" placeholder="Add a route">
+        ${w.noD1 || w.last ? "" : `<label class="check"><input type="checkbox" data-act="two" data-key="${w.slot}@${w.i}" ${S.twoRides[w.slot + "@" + w.i] ? "checked" : ""}> Only two rides fit this week (drops Day One)</label>`}
+      </div></details>`;
+  }).join("")}</div>`;
+  return `<div class="wrap" style="gap:16px">${h}</div>`;
+}
+
+function setupView(P) {
+  const st = S.settings;
+  const dayPick = d => `<label>${RIDE_NAMES[d]}<select id="day-${d}" name="day${d}">${WD.map((n, i) => `<option value="${i}" ${st.days[d] === i ? "selected" : ""}>${n}</option>`).join("")}</select></label>`;
+  return `<div class="wrap" style="gap:16px"><form class="panel" data-form="setup"><h2>Event and targets</h2>
+    <div class="row"><div class="field" style="flex-basis:100%"><label class="label" for="ev-name">Event</label><input id="ev-name" name="eventName" value="${esc(st.eventName)}"></div></div>
+    <div class="row"><div class="field"><label class="label" for="ev-start">Start date</label><input id="ev-start" name="startDate" type="date" value="${st.startDate}" required></div>
+      <div class="field"><label class="label" for="ev-date">Event date</label><input id="ev-date" name="eventDate" type="date" value="${st.eventDate}" required></div></div>
+    <div class="row"><div class="field"><label class="label" for="tg-mi">Target miles (peak long ride basis)</label><input id="tg-mi" name="miles" type="number" min="20" max="300" value="${st.miles}"></div>
+      <div class="field"><label class="label" for="tg-min">Target minutes</label><input id="tg-min" name="minutes" type="number" min="60" max="900" value="${st.minutes}"></div>
+      <div class="field"><label class="label" for="tg-int">Starting intensity</label><select id="tg-int" name="startInt">${[30, 35, 40, 45, 50, 55, 60, 65, 70].map(v => `<option value="${v}" ${(st.startInt || 50) === v ? "selected" : ""}>${v}%${v === 50 ? " (sheet)" : ""}</option>`).join("")}</select></div></div>
+    <div><div class="label" style="margin-bottom:6px">Usual ride days</div><div class="daypick">${[0, 1, 2].map(dayPick).join("")}</div></div>
+    <p class="note" style="margin:0" id="setupPreview">${P.N} weeks from start to event.</p>
+    <div class="actions" style="margin-top:0"><button class="btn primary" type="submit">Lay out the plan</button></div>
+    <p class="note" style="margin:0">Changing targets or ride days keeps what you've logged. Changing the start date starts a fresh log, and the old one is kept in the archive.</p>
+  </form>
+  <section class="panel"><h3>How the plan works</h3><ul class="rules">
+    <li><b>Phases</b> follow your sheet: base, then a 5-week build toward 4 h / 80 mi, a lighter week, a build toward 5 h / 100 mi, a recovery week, a peak toward 6 h / 110 mi, then a taper. A longer runway gets a longer base with a recovery week every fourth week. A shorter one trims the base and blocks first.</li>
+    <li><b>Starting intensity</b> sets where the base begins. It climbs 10% at a time to 70% before the first build block. Your sheet started at 50%.</li>
+    <li><b>Ride targets</b> come from your targets × week intensity, less the climbing share. Day One is 60% of the miles, Day Two 80%, Day Three is the full amount.</li>
+    <li><b>Day Three</b> is the long ride and the week's minimum. A week counts as complete when one ride reaches 85% of it.</li>
+    <li><b>Day One drops</b> when only two rides fit, and in recovery and taper weeks.</li>
+    <li><b>Stationary bike</b> minutes count ×1.25.</li>
+    <li><b>Climbing</b> tops out at 25%.</li>
+    <li><b>When life interferes:</b> a missed week (under half the planned time and no long ride) lowers the next weeks by one 10% step, and the plan climbs back by one step per completed week until it rejoins the schedule. A partial week holds you where you are. Recovery weeks never penalize.</li>
+  </ul></section>
+  <section class="panel"><h3>Strava</h3>${!HOSTED
+    ? `<p class="note" style="margin:0">Strava sync runs in the hosted version of this app. To move your plan and log there, copy the backup below and restore it on the hosted site.</p>`
+    : strava.signedIn
+      ? `<p class="note" style="margin:0">Connected${strava.name ? " as " + esc(strava.name) : ""}. Rides import when you open the app. Each ride fills the open planned ride on the same day, or the closest one that week. Trainer and Zwift rides count as stationary.</p>
+         <div class="actions" style="margin-top:0"><button class="btn" data-act="sync" ${strava.syncing ? "disabled" : ""}>Sync now</button><button class="btn ghost" data-act="logout">Disconnect on this device</button></div>`
+      : `<p class="note" style="margin:0">Connect once and finished rides log themselves. Your plan and log are then saved to your account, so they follow you between phone and computer.</p>
+         <div class="actions" style="margin-top:0"><a class="btn primary" href="/api/strava/login" style="text-decoration:none">Connect Strava</a></div>`}</section>
+  <section class="panel"><h3>Backup</h3><p class="note" style="margin:0">Your whole plan and ride log as text. Copy it to keep a backup or to move to another copy of the app, then paste it there and restore.</p>
+    <textarea id="backup" rows="3" style="width:100%;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:8px;font:12px/1.4 ui-monospace,monospace;color:var(--ink)" spellcheck="false"></textarea>
+    <div class="actions" style="margin-top:0"><button class="btn" data-act="copybackup">Copy backup</button><button class="btn" data-act="restore">Restore from pasted text</button></div></section>
+  ${S.archive.length ? `<section class="panel"><h3>Archive</h3><p class="note" style="margin:0">${S.archive.map(a => `${esc(a.eventName)} (${a.startDate} to ${a.eventDate}), ${Object.keys(a.log || {}).length} rides logged`).join("<br>")}</p></section>` : ""}
+  </div>`;
+}
+
+/* ---------- events ---------- */
+function wire(P) {
+  wireChartBox(P);
+  const zoom = document.getElementById("chart-zoom");
+  if (zoom) {
+    const keepStart = () => { const { start } = chartWindow(P); CH.start = start; };
+    zoom.addEventListener("input", () => {
+      const old = chartWindow(P), cur = P.weeks.findIndex(w => w.current), span = +zoom.value;
+      const mid = old.span === old.n && cur >= 0 ? cur + .5 : old.start + old.span / 2;
+      CH.span = span; CH.start = Math.round(mid - span / 2); CH.start = chartWindow(P).start; redrawChart(P);
+    });
+    zoom.addEventListener("change", saveCH);
+    $v.querySelectorAll("[data-chart]").forEach(b => b.addEventListener("click", () => {
+      const c = b.dataset.chart, w = chartWindow(P);
+      if (c === "weeks" || c === "days") CH.mode = c;
+      else if (c === "all") { CH.span = w.n; CH.start = 0; }
+      else { const box = document.getElementById("chartbox"); box.scrollBy({ left: (c === "next" ? 1 : -1) * chart.weekPx, behavior: "smooth" }); return; }
+      if (CH.start < 0) keepStart();
+      saveCH(); redrawChart(P);
+    }));
+  }
+  const byId = Object.fromEntries(P.weeks.flatMap(w => w.rides).map(r => [r.id, r]));
+  $v.querySelectorAll("[data-act]").forEach(el => {
+    const act = el.dataset.act, id = el.dataset.id;
+    if (act === "two") { el.addEventListener("change", () => { if (el.checked) S.twoRides[el.dataset.key] = true; else delete S.twoRides[el.dataset.key]; save(el.checked ? "Day One dropped this week" : "Day One back on"); }); return; }
+    el.addEventListener("click", e => {
+      e.preventDefault(); const r = byId[id]; openSrc = el.closest(".bib") ? "bib" : "row";
+      if (act === "done") { S.log[id] = { status: "done", miles: r.miles, minutes: r.minutes, stationary: false, date: n2d(Math.min(r.date, todayN())) }; openLog = null; save("Logged. Nice work."); }
+      else if (act === "missed") { S.log[id] = { status: "missed", date: n2d(r.date) }; openLog = null; save(r.d === 2 ? "Logged as missed. Try moving the long ride to later this week." : "Logged as missed"); }
+      else if (act === "openlog" || act === "openrow") { openLog = openLog === id ? null : id; render(); }
+      else if (act === "openmove") { openLog = openLog === "move:" + id ? null : "move:" + id; render(); }
+      else if (act === "cancel") { openLog = null; render(); }
+      else if (act === "clear") { delete S.log[id]; openLog = null; save("Log cleared"); }
+      else if (act === "sync") syncStrava(false);
+      else if (act === "logout") { fetch("/api/me", { method: "DELETE" }).finally(() => { strava.signedIn = false; render(); }); }
+      else if (act === "copybackup") { const ta = document.getElementById("backup"); ta.value = JSON.stringify(S);
+        navigator.clipboard?.writeText(ta.value).then(() => toast("Backup copied"), () => { ta.select(); toast("Select all and copy"); }) ?? (ta.select(), toast("Select all and copy")); }
+      else if (act === "restore") { const ta = document.getElementById("backup");
+        try { const st = JSON.parse(ta.value); if (!st || !st.settings || !st.settings.startDate) throw 0; S = Object.assign(defaultState(), st); view = "plan"; save("Plan restored"); }
+        catch (err) { toast("That text isn't a Peakr backup"); } }
+    });
+  });
+  // a row's "Log" opens a form with quick buttons
+  $v.querySelectorAll("form[data-form=log]").forEach(f => f.addEventListener("submit", e => {
+    e.preventDefault(); const id = f.dataset.id, r = byId[id], fd = new FormData(f);
+    const miles = fd.get("miles") === "" ? r.miles : +fd.get("miles"), minutes = fd.get("minutes") === "" ? r.minutes : +fd.get("minutes");
+    const stationary = fd.get("stationary") === "on";
+    const l = { status: "done", miles: stationary ? 0 : miles, minutes, stationary, date: fd.get("date") || n2d(r.date) };
+    if (!minutes && !miles) l.status = "missed";
+    S.log[id] = l; openLog = null;
+    const q = ratio(r, l);
+    save(l.status === "missed" ? "Logged as missed" : q >= 0.85 ? "Logged. Counts as done." : `Logged as partial (${Math.round(q * 100)}%)`);
+  }));
+  $v.querySelectorAll("form[data-form=move]").forEach(f => f.addEventListener("submit", e => {
+    e.preventDefault(); const v = new FormData(f).get("date"); if (!v) return;
+    S.moved[f.dataset.id] = v; openLog = null; save(`Moved to ${fmtL(d2n(v))}`);
+  }));
+  $v.querySelectorAll("input[data-route]").forEach(inp => inp.addEventListener("change", () => { S.routes[inp.dataset.route] = inp.value.trim(); save("Route saved"); }));
+  const sf = $v.querySelector("form[data-form=setup]");
+  if (sf) {
+    const prev = () => { const a = sf.startDate.value, b = sf.eventDate.value; if (!a || !b) return;
+      const s0 = d2n(a), fl = firstLongDay(s0, [0, 1, 2].map(d => +sf["day" + d].value)), n = Math.floor((d2n(b) - (fl - 6)) / 7) + 1; const p = document.getElementById("setupPreview");
+      p.textContent = d2n(b) <= d2n(a) ? "The event has to come after the start date." : `${n} weeks from start to event.${n < 9 ? " That's short: the plan will start partway into the build." : n > 20 ? " Extra weeks go into a longer base." : ""}`; };
+    sf.startDate.addEventListener("change", prev); sf.eventDate.addEventListener("change", prev);
+    sf.addEventListener("submit", e => {
+      e.preventDefault(); const fd = new FormData(sf);
+      const ns = { eventName: String(fd.get("eventName") || "Event").trim().slice(0, 60), startDate: fd.get("startDate"), eventDate: fd.get("eventDate"),
+        miles: Math.max(20, +fd.get("miles") || 120), minutes: Math.max(60, +fd.get("minutes") || 420), days: [0, 1, 2].map(d => +fd.get("day" + d)), startInt: +fd.get("startInt") || 50 };
+      if (d2n(ns.eventDate) <= d2n(ns.startDate)) { toast("Pick an event date after the start date"); return; }
+      if (ns.startDate !== S.settings.startDate && Object.keys(S.log).length) {
+        S.archive.push({ ...S.settings, log: S.log, archivedAt: n2d(todayN()) }); S.log = {}; S.moved = {}; S.twoRides = {};
+      }
+      S.settings = ns; view = "plan"; save("Plan laid out");
+    });
+  }
+}
+render();
+})();
+</script>
