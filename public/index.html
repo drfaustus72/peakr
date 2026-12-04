@@ -150,6 +150,10 @@ details.week .body { padding: 0 14px 8px 70px; display: flex; flex-direction: co
 .rules b { color: var(--ink) }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; z-index: 20 }
 .sync { font-size: 12px; color: var(--muted) }
+.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap }
+.powered { font-size: 12px; font-weight: 700; letter-spacing: .02em; color: #FC4C02 }
+.btn.strava { background: #FC4C02; border-color: #FC4C02; color: #FFFFFF; text-decoration: none; display: inline-flex; align-items: center; gap: 8px }
+.welcome h2 { font-size: 26px }
 .daypick { display: flex; gap: 6px; flex-wrap: wrap }
 .daypick label { display: inline-flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted) }
 
@@ -176,7 +180,7 @@ details.week .body { padding: 0 14px 8px 70px; display: flex; flex-direction: co
     <button role="tab" id="tab-setup" aria-selected="false" data-view="setup">Setup</button>
   </nav>
   <main id="view"></main>
-  <div class="sync" id="sync"></div>
+  <div class="foot"><span class="sync" id="sync"></span><span class="powered" id="powered" hidden>Powered by Strava</span></div>
 </div>
 <div class="toast" id="toast" hidden></div>
 
@@ -371,15 +375,20 @@ async function hostedBoot() {
   setSync("Saved on this device");
   try {
     const me = await (await fetch("/api/me", { cache: "no-store" })).json();
-    strava.signedIn = !!me.signedIn; strava.name = me.firstname || "";
+    strava.signedIn = !!me.signedIn; strava.name = me.firstname || ""; strava.id = me.id || "";
   } catch (e) { render(); return; }
   const qs = new URLSearchParams(location.search).get("strava");
   if (qs) { history.replaceState(null, "", location.pathname); toast({ connected: "Strava connected", denied: "Strava access was declined", noscope: "Allow activity access on the Strava screen to import rides", failed: "Strava sign-in didn't finish. Try again." }[qs] || ""); }
   if (strava.signedIn) {
     try {
       const j = await (await fetch("/api/state", { cache: "no-store" })).json();
-      if (j.state && (j.state.updatedAt || 0) > (S.updatedAt || 0)) adopt(j.state);
-      else if (S.updatedAt) { pending = true; flush(); }
+      const remote = j.state, otherRider = S.owner && S.owner !== strava.id;
+      if (otherRider) { if (remote) adopt(remote); else { S = defaultState(); view = "setup"; } }
+      else if (remote && (remote.updatedAt || 0) > (S.updatedAt || 0)) adopt(remote);
+      else if (!remote && !S.updatedAt) { view = "setup"; toast("Welcome! Set your event and dates to lay out your plan."); }
+      // Plans on this device belong to the rider who is signed in; never carry one rider's plan into another's account.
+      if (S.owner !== strava.id) { S.owner = strava.id; S.updatedAt = Math.max(S.updatedAt || 0, 1); }
+      if (!remote || (S.updatedAt || 0) > (remote.updatedAt || 0)) { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} pending = true; flush(); }
       setSync("Synced with your account");
     } catch (e) { setSync("Saved on this device only"); }
     await syncStrava(true);
@@ -423,7 +432,7 @@ function applyStrava(acts) {
   });
   return n;
 }
-if (HOSTED) hostedBoot();
+if (HOSTED) { document.getElementById("powered").hidden = false; hostedBoot(); }
 else (async () => {
   setSync("Saved on this device");
   try {
@@ -481,7 +490,10 @@ function todayView(P) {
   let h = "";
   if (HOSTED) h += strava.signedIn
     ? `<div class="row" style="justify-content:space-between;align-items:center"><span class="sync">Strava${strava.name ? " · " + esc(strava.name) : ""}${strava.lastSync ? " · synced " + strava.lastSync : ""}</span><button class="btn small" data-act="sync" ${strava.syncing ? "disabled" : ""}>${strava.syncing ? "Syncing…" : "Sync from Strava"}</button></div>`
-    : `<section class="panel"><div class="row" style="justify-content:space-between;align-items:center"><p class="note" style="margin:0">Connect Strava and finished rides log themselves.</p><a class="btn primary" href="/api/strava/login" style="text-decoration:none">Connect Strava</a></div></section>`;
+    : `<section class="panel welcome"><h2>Train for your event, one ride at a time</h2>
+        <p class="note" style="margin:0">Peakr lays out a week-by-week plan from your event date, tells you the next ride, and adjusts when life gets in the way. Sign in with Strava and your rides log themselves. Your plan is private to you.</p>
+        <div class="actions" style="margin-top:4px"><a class="btn strava" href="/api/strava/login">Connect with Strava</a></div>
+        <p class="note" style="margin:0;font-size:13px">Below is an example plan. Yours is built from your own dates and targets once you sign in.</p></section>`;
   if (overdue.length) {
     h += `<section class="panel alert"><h3>Log ${overdue.length === 1 ? "this ride" : "these rides"} first</h3>
       <p class="note">The plan can only adjust once it knows what happened.</p><div class="rides">${overdue.map(rideRow).join("")}</div></section>`;
@@ -770,7 +782,7 @@ function setupView(P) {
       ? `<p class="note" style="margin:0">Connected${strava.name ? " as " + esc(strava.name) : ""}. Rides import when you open the app. Each ride fills the open planned ride on the same day, or the closest one that week. Trainer and Zwift rides count as stationary.</p>
          <div class="actions" style="margin-top:0"><button class="btn" data-act="sync" ${strava.syncing ? "disabled" : ""}>Sync now</button><button class="btn ghost" data-act="logout">Disconnect on this device</button></div>`
       : `<p class="note" style="margin:0">Connect once and finished rides log themselves. Your plan and log are then saved to your account, so they follow you between phone and computer.</p>
-         <div class="actions" style="margin-top:0"><a class="btn primary" href="/api/strava/login" style="text-decoration:none">Connect Strava</a></div>`}</section>
+         <div class="actions" style="margin-top:0"><a class="btn strava" href="/api/strava/login">Connect with Strava</a></div>`}</section>
   <section class="panel"><h3>Backup</h3><p class="note" style="margin:0">Your whole plan and ride log as text. Copy it to keep a backup or to move to another copy of the app, then paste it there and restore.</p>
     <textarea id="backup" rows="3" style="width:100%;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:8px;font:12px/1.4 ui-monospace,monospace;color:var(--ink)" spellcheck="false"></textarea>
     <div class="actions" style="margin-top:0"><button class="btn" data-act="copybackup">Copy backup</button><button class="btn" data-act="restore">Restore from pasted text</button></div></section>
@@ -812,7 +824,7 @@ function wire(P) {
       else if (act === "cancel") { openLog = null; render(); }
       else if (act === "clear") { delete S.log[id]; openLog = null; save("Log cleared"); }
       else if (act === "sync") syncStrava(false);
-      else if (act === "logout") { fetch("/api/me", { method: "DELETE" }).finally(() => { strava.signedIn = false; render(); }); }
+      else if (act === "logout") { fetch("/api/me", { method: "DELETE" }).finally(() => { strava.signedIn = false; S = defaultState(); try { localStorage.removeItem(LS); } catch (e) {} view = "today"; setSync("Signed out"); render(); toast("Signed out. Your plan stays in your account."); }); }
       else if (act === "copybackup") { const ta = document.getElementById("backup"); ta.value = JSON.stringify(S);
         navigator.clipboard?.writeText(ta.value).then(() => toast("Backup copied"), () => { ta.select(); toast("Select all and copy"); }) ?? (ta.select(), toast("Select all and copy")); }
       else if (act === "restore") { const ta = document.getElementById("backup");
