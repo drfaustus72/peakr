@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="/peakr-icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/peakr-icon.png"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
 <title>Peakr</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -148,8 +148,22 @@ details.week .body { padding: 0 14px 8px 70px; display: flex; flex-direction: co
 
 .rules { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; display: flex; flex-direction: column; gap: 4px; max-width: 64ch }
 .rules b { color: var(--ink) }
+details.help { border: 1px solid var(--line); border-radius: 10px; background: var(--card, var(--bg)); }
+details.help > summary { cursor: pointer; padding: 12px 14px; font-weight: 700; list-style: none; display: flex; justify-content: space-between; gap: 8px }
+details.help > summary::-webkit-details-marker { display: none }
+details.help > summary::after { content: "+"; color: var(--muted); font-weight: 400 }
+details.help[open] > summary::after { content: "–" }
+details.help > .hb { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 8px }
+details.help .rules { max-width: none }
+.fixed { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; font-size: 14px; color: var(--muted) }
+.fixed b { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; z-index: 20 }
 .sync { font-size: 12px; color: var(--muted) }
+.copyright { margin: 8px 0 0; font-size: 12px; color: var(--muted); text-align: center }
+.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap }
+.powered { font-size: 12px; font-weight: 700; letter-spacing: .02em; color: #FC4C02 }
+.btn.strava { background: #FC4C02; border-color: #FC4C02; color: #FFFFFF; text-decoration: none; display: inline-flex; align-items: center; gap: 8px }
+.welcome h2 { font-size: 26px }
 .daypick { display: flex; gap: 6px; flex-wrap: wrap }
 .daypick label { display: inline-flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted) }
 
@@ -174,9 +188,11 @@ details.week .body { padding: 0 14px 8px 70px; display: flex; flex-direction: co
     <button role="tab" id="tab-today" aria-selected="true" data-view="today">Next ride</button>
     <button role="tab" id="tab-plan" aria-selected="false" data-view="plan">Plan</button>
     <button role="tab" id="tab-setup" aria-selected="false" data-view="setup">Setup</button>
+    <button role="tab" id="tab-help" aria-selected="false" data-view="help">Help</button>
   </nav>
   <main id="view"></main>
-  <div class="sync" id="sync"></div>
+  <div class="foot"><span class="sync" id="sync"></span><span class="powered" id="powered" hidden>Powered by Strava</span></div>
+  <p class="copyright">© 2026 Thomas Richter. All rights reserved.</p>
 </div>
 <div class="toast" id="toast" hidden></div>
 
@@ -371,15 +387,20 @@ async function hostedBoot() {
   setSync("Saved on this device");
   try {
     const me = await (await fetch("/api/me", { cache: "no-store" })).json();
-    strava.signedIn = !!me.signedIn; strava.name = me.firstname || "";
+    strava.signedIn = !!me.signedIn; strava.name = me.firstname || ""; strava.id = me.id || "";
   } catch (e) { render(); return; }
   const qs = new URLSearchParams(location.search).get("strava");
   if (qs) { history.replaceState(null, "", location.pathname); toast({ connected: "Strava connected", denied: "Strava access was declined", noscope: "Allow activity access on the Strava screen to import rides", failed: "Strava sign-in didn't finish. Try again." }[qs] || ""); }
   if (strava.signedIn) {
     try {
       const j = await (await fetch("/api/state", { cache: "no-store" })).json();
-      if (j.state && (j.state.updatedAt || 0) > (S.updatedAt || 0)) adopt(j.state);
-      else if (S.updatedAt) { pending = true; flush(); }
+      const remote = j.state, otherRider = S.owner && S.owner !== strava.id;
+      if (otherRider) { if (remote) adopt(remote); else { S = defaultState(); view = "setup"; } }
+      else if (remote && (remote.updatedAt || 0) > (S.updatedAt || 0)) adopt(remote);
+      else if (!remote && !S.updatedAt) { view = "setup"; toast("Welcome! Set your event and dates to lay out your plan."); }
+      // Plans on this device belong to the rider who is signed in; never carry one rider's plan into another's account.
+      if (S.owner !== strava.id) { S.owner = strava.id; S.updatedAt = Math.max(S.updatedAt || 0, 1); }
+      if (!remote || (S.updatedAt || 0) > (remote.updatedAt || 0)) { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} pending = true; flush(); }
       setSync("Synced with your account");
     } catch (e) { setSync("Saved on this device only"); }
     await syncStrava(true);
@@ -423,7 +444,7 @@ function applyStrava(acts) {
   });
   return n;
 }
-if (HOSTED) hostedBoot();
+if (HOSTED) { document.getElementById("powered").hidden = false; hostedBoot(); }
 else (async () => {
   setSync("Saved on this device");
   try {
@@ -455,7 +476,7 @@ function render() {
   document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === view)));
   const daysTo = P.ev - P.today;
   document.getElementById("eventLine").innerHTML = `<b>${esc(S.settings.eventName || "Event")}</b> · ${fmtL(P.ev)} · ${daysTo > 0 ? `${daysTo} days to go` : daysTo === 0 ? "today" : "done"}`;
-  $v.innerHTML = view === "plan" ? planView(P) : view === "setup" ? setupView(P) : todayView(P);
+  $v.innerHTML = view === "plan" ? planView(P) : view === "setup" ? setupView(P) : view === "help" ? helpView(P) : todayView(P);
   wire(P);
 }
 
@@ -481,7 +502,10 @@ function todayView(P) {
   let h = "";
   if (HOSTED) h += strava.signedIn
     ? `<div class="row" style="justify-content:space-between;align-items:center"><span class="sync">Strava${strava.name ? " · " + esc(strava.name) : ""}${strava.lastSync ? " · synced " + strava.lastSync : ""}</span><button class="btn small" data-act="sync" ${strava.syncing ? "disabled" : ""}>${strava.syncing ? "Syncing…" : "Sync from Strava"}</button></div>`
-    : `<section class="panel"><div class="row" style="justify-content:space-between;align-items:center"><p class="note" style="margin:0">Connect Strava and finished rides log themselves.</p><a class="btn primary" href="/api/strava/login" style="text-decoration:none">Connect Strava</a></div></section>`;
+    : `<section class="panel welcome"><h2>Train for your event, one ride at a time</h2>
+        <p class="note" style="margin:0">Peakr lays out a week-by-week plan from your event date, tells you the next ride, and adjusts when life gets in the way. Sign in with Strava and your rides log themselves. Your plan is private to you.</p>
+        <div class="actions" style="margin-top:4px"><a class="btn strava" href="/api/strava/login">Connect with Strava</a></div>
+        <p class="note" style="margin:0;font-size:13px">Below is an example plan. Yours is built from your own dates and targets once you sign in.</p></section>`;
   if (overdue.length) {
     h += `<section class="panel alert"><h3>Log ${overdue.length === 1 ? "this ride" : "these rides"} first</h3>
       <p class="note">The plan can only adjust once it knows what happened.</p><div class="rides">${overdue.map(rideRow).join("")}</div></section>`;
@@ -746,35 +770,84 @@ function setupView(P) {
     <div class="row"><div class="field" style="flex-basis:100%"><label class="label" for="ev-name">Event</label><input id="ev-name" name="eventName" value="${esc(st.eventName)}"></div></div>
     <div class="row"><div class="field"><label class="label" for="ev-start">Start date</label><input id="ev-start" name="startDate" type="date" value="${st.startDate}" required></div>
       <div class="field"><label class="label" for="ev-date">Event date</label><input id="ev-date" name="eventDate" type="date" value="${st.eventDate}" required></div></div>
-    <div class="row"><div class="field"><label class="label" for="tg-mi">Target miles (peak long ride basis)</label><input id="tg-mi" name="miles" type="number" min="20" max="300" value="${st.miles}"></div>
+    <div class="row"><div class="field"><label class="label" for="tg-mi">Target miles</label><input id="tg-mi" name="miles" type="number" min="20" max="300" value="${st.miles}"></div>
       <div class="field"><label class="label" for="tg-min">Target minutes</label><input id="tg-min" name="minutes" type="number" min="60" max="900" value="${st.minutes}"></div>
-      <div class="field"><label class="label" for="tg-int">Starting intensity</label><select id="tg-int" name="startInt">${[30, 35, 40, 45, 50, 55, 60, 65, 70].map(v => `<option value="${v}" ${(st.startInt || 50) === v ? "selected" : ""}>${v}%${v === 50 ? " (sheet)" : ""}</option>`).join("")}</select></div></div>
+      <div class="field"><label class="label" for="tg-int">Starting intensity</label><select id="tg-int" name="startInt">${[30, 35, 40, 45, 50, 55, 60, 65, 70].map(v => `<option value="${v}" ${(st.startInt || 50) === v ? "selected" : ""}>${v}%${v === 50 ? " (default)" : ""}</option>`).join("")}</select></div></div>
     <div><div class="label" style="margin-bottom:6px">Usual ride days</div><div class="daypick">${[0, 1, 2].map(dayPick).join("")}</div></div>
     <p class="note" style="margin:0" id="setupPreview">${P.N} weeks from start to event.</p>
     <div class="actions" style="margin-top:0"><button class="btn primary" type="submit">Lay out the plan</button></div>
     <p class="note" style="margin:0">Changing targets or ride days keeps what you've logged. Changing the start date starts a fresh log, and the old one is kept in the archive.</p>
   </form>
-  <section class="panel"><h3>How the plan works</h3><ul class="rules">
-    <li><b>Phases</b> follow your sheet: base, then a 5-week build toward 4 h / 80 mi, a lighter week, a build toward 5 h / 100 mi, a recovery week, a peak toward 6 h / 110 mi, then a taper. A longer runway gets a longer base with a recovery week every fourth week. A shorter one trims the base and blocks first.</li>
-    <li><b>Starting intensity</b> sets where the base begins. It climbs 10% at a time to 70% before the first build block. Your sheet started at 50%.</li>
-    <li><b>Ride targets</b> come from your targets × week intensity, less the climbing share. Day One is 60% of the miles, Day Two 80%, Day Three is the full amount.</li>
-    <li><b>Day Three</b> is the long ride and the week's minimum. A week counts as complete when one ride reaches 85% of it.</li>
-    <li><b>Day One drops</b> when only two rides fit, and in recovery and taper weeks.</li>
-    <li><b>Stationary bike</b> minutes count ×1.25.</li>
-    <li><b>Climbing</b> tops out at 25%.</li>
-    <li><b>When life interferes:</b> a missed week (under half the planned time and no long ride) lowers the next weeks by one 10% step, and the plan climbs back by one step per completed week until it rejoins the schedule. A partial week holds you where you are. Recovery weeks never penalize.</li>
-  </ul></section>
+  <p class="note" style="margin:0">New here, or wondering why a ride looks the way it does? <a href="#" data-act="help">Open Help</a>.</p>
   <section class="panel"><h3>Strava</h3>${!HOSTED
     ? `<p class="note" style="margin:0">Strava sync runs in the hosted version of this app. To move your plan and log there, copy the backup below and restore it on the hosted site.</p>`
     : strava.signedIn
       ? `<p class="note" style="margin:0">Connected${strava.name ? " as " + esc(strava.name) : ""}. Rides import when you open the app. Each ride fills the open planned ride on the same day, or the closest one that week. Trainer and Zwift rides count as stationary.</p>
          <div class="actions" style="margin-top:0"><button class="btn" data-act="sync" ${strava.syncing ? "disabled" : ""}>Sync now</button><button class="btn ghost" data-act="logout">Disconnect on this device</button></div>`
       : `<p class="note" style="margin:0">Connect once and finished rides log themselves. Your plan and log are then saved to your account, so they follow you between phone and computer.</p>
-         <div class="actions" style="margin-top:0"><a class="btn primary" href="/api/strava/login" style="text-decoration:none">Connect Strava</a></div>`}</section>
+         <div class="actions" style="margin-top:0"><a class="btn strava" href="/api/strava/login">Connect with Strava</a></div>`}</section>
   <section class="panel"><h3>Backup</h3><p class="note" style="margin:0">Your whole plan and ride log as text. Copy it to keep a backup or to move to another copy of the app, then paste it there and restore.</p>
     <textarea id="backup" rows="3" style="width:100%;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:8px;font:12px/1.4 ui-monospace,monospace;color:var(--ink)" spellcheck="false"></textarea>
     <div class="actions" style="margin-top:0"><button class="btn" data-act="copybackup">Copy backup</button><button class="btn" data-act="restore">Restore from pasted text</button></div></section>
   ${S.archive.length ? `<section class="panel"><h3>Archive</h3><p class="note" style="margin:0">${S.archive.map(a => `${esc(a.eventName)} (${a.startDate} to ${a.eventDate}), ${Object.keys(a.log || {}).length} rides logged`).join("<br>")}</p></section>` : ""}
+  </div>`;
+}
+
+function helpView(P) {
+  const st = S.settings, si = st.startInt || 50;
+  const sec = (title, body, open) => `<details class="help" ${open ? "open" : ""}><summary>${title}</summary><div class="hb">${body}</div></details>`;
+  return `<div class="wrap" style="gap:12px">
+  <section class="panel"><h2>How Peakr works</h2><p class="note" style="margin:0">Peakr builds a week-by-week cycling plan that peaks on your event day. Each week has three rides, it tells you which one is next, and it adjusts when you miss or cut rides short. You choose the dates, targets and ride days. Everything else follows the training rules below.</p></section>
+  ${sec("Getting started", `<ol class="rules">
+    <li><b>Sign in with Strava</b> on the Next ride tab${HOSTED ? "" : " (in the hosted version)"}. Your plan is saved to your account and your rides log themselves. You can also use Peakr without Strava and log rides by hand.</li>
+    <li><b>Open Setup</b> and enter your event name, a <b>start date</b> and the <b>event date</b>. Twelve to twenty-four weeks works best.</li>
+    <li><b>Set your targets.</b> Target miles and target minutes describe the size of your long ride at the top of training. The plan scales every ride from them, so pick numbers that match your event (for example, a 100-mile ride you expect to take 7 hours).</li>
+    <li><b>Pick a starting intensity.</b> Coming off a break, start at 30 to 40%. Already riding regularly, 50% (the default) or higher.</li>
+    <li><b>Pick your usual ride days</b> for Day One, Day Two and Day Three. Day Three is the long ride, usually on the weekend.</li>
+    <li>Tap <b>Lay out the plan</b>. Your first week starts on the start date and ends on your first long-ride day, so it always holds all three rides.</li></ol>`, true)}
+  ${sec("Every day: the next ride", `<ul class="rules">
+    <li>The <b>Next ride</b> tab shows the ride to do next, with its distance and time, and this week's progress below it.</li>
+    <li>After riding, tap <b>Rode it as planned</b>, or <b>Log different numbers</b> to enter your actual miles, minutes and date. Tick <b>Stationary bike</b> for trainer or Zwift rides.</li>
+    <li>Tap <b>Missed it</b> if the ride didn't happen. Be honest: the plan can only adjust when it knows.</li>
+    <li>Tap <b>Move</b> to shift a ride to another day. It keeps its targets. If you miss the long ride, move it a few days later instead of skipping it.</li>
+    <li>If a week can only fit two rides, tick <b>Only two rides fit this week</b>. Day One drops and the other two stay.</li>
+    <li>Rides left unlogged show up at the top as <b>Log these rides first</b>.</li>
+    <li>With Strava connected, finished rides fill in on their own when you open the app, or tap <b>Sync from Strava</b>. A ride fills the planned ride on the same day, or the closest open one that week. A long ride up to two days late still counts for the week before.</li></ul>`)}
+  ${sec("Reading the plan and chart", `<ul class="rules">
+    <li>The <b>Plan</b> tab lists every week with its phase, intensity, climbing share and three rides. Tap a week to open it.</li>
+    <li>Bar colors show the phase: build and peak weeks are stronger colors, <b>recovery weeks are light blue</b>.</li>
+    <li>Above the chart, choose what the bars show: <b>%</b> (week intensity), <b>Distance</b> or <b>Time</b>. Switch between <b>Weeks</b> and <b>Days</b>, use the zoom slider to go from the whole plan down to a single week, and scroll sideways to move through it.</li>
+    <li>Each week shows its <b>week total</b> distance and time. That is all three rides added together, so it is larger than any single ride.</li></ul>`)}
+  ${sec("When life gets in the way", `<ul class="rules">
+    <li>A week counts as <b>complete</b> when one ride reaches at least 85% of the long ride.</li>
+    <li>A <b>partial</b> week (some riding, but no long ride) holds you where you are.</li>
+    <li>A <b>missed</b> week (under half the planned time and no long ride) eases the following weeks back by one 10% step. Each completed week after that climbs one step until you're back on the original schedule. The Next ride card tells you when you're eased back and when you'll rejoin.</li>
+    <li>Recovery weeks never count against you.</li>
+    <li>If the long ride comes up short, stretch a later ride that week toward the long-ride numbers and it counts for the week.</li></ul>`)}
+  ${sec("What you can change", `<ul class="rules">
+    <li><b>Event name, start date and event date.</b> Changing the start date starts a fresh log. The old plan and log are kept in the Archive.</li>
+    <li><b>Target miles and minutes.</b> Changing them rescales every ride and keeps what you've logged.</li>
+    <li><b>Starting intensity</b>, from 30% to 70%</li>
+    <li><b>Ride days</b> for each of the three rides, and per ride with Move.</li>
+    <li><b>Two-ride weeks</b>, week by week.</li></ul>`)}
+  ${sec("What is set (the training rules)", `<div class="fixed">
+    <span>Rides per week</span><b>3</b>
+    <span>Long ride</span><b>Day Three, the week's minimum</b>
+    <span>Day One / Day Two / Day Three distance</span><b>60% / 80% / 100%</b>
+    <span>Day One / Day Two / Day Three time</span><b>30% / 80% / 100%</b>
+    <span>Base phase</span><b>${si}% rising in 10% steps to 70%</b>
+    <span>Climbing share</span><b>up to 25%</b>
+    <span>Stationary bike minutes</span><b>count ×1.25</b>
+    <span>Week complete</span><b>long ride at 85% or more</b>
+    <span>Missed week</span><b>next weeks ease one 10% step</b>
+  </div>
+  <p class="note" style="margin:0"><b>Phases.</b> Every plan runs base, then Build 1 (5 weeks), a lighter Absorb week, Build 2 (3 weeks), a Recovery week, Peak (3 weeks) and a Taper week before the event. A longer runway gets a longer base with a recovery week every fourth week. A shorter one trims the base first.</p>
+  <p class="note" style="margin:0"><b>Ride targets</b> = your target × (ride share × week intensity − climbing share), rounded up. Climbing rides are shorter because they're harder.</p>
+  <p class="note" style="margin:0"><b>Day One drops</b> in recovery and taper weeks, and in any week you mark as two rides.</p>`)}
+  ${sec("Your data and privacy", `<ul class="rules">
+    <li>Your plan and ride log belong to your account. Other riders can't see them.</li>
+    <li>Peakr reads your Strava activities only to log rides. It never posts to Strava. Disconnect any time from Setup, or revoke access in your Strava settings.</li>
+    <li>Setup has a <b>Backup</b>: copy the text to keep a copy, or paste it into another copy of Peakr to move your plan.</li></ul>`)}
   </div>`;
 }
 
@@ -811,8 +884,9 @@ function wire(P) {
       else if (act === "openmove") { openLog = openLog === "move:" + id ? null : "move:" + id; render(); }
       else if (act === "cancel") { openLog = null; render(); }
       else if (act === "clear") { delete S.log[id]; openLog = null; save("Log cleared"); }
+      else if (act === "help") { view = "help"; openLog = null; render(); window.scrollTo(0, 0); }
       else if (act === "sync") syncStrava(false);
-      else if (act === "logout") { fetch("/api/me", { method: "DELETE" }).finally(() => { strava.signedIn = false; render(); }); }
+      else if (act === "logout") { fetch("/api/me", { method: "DELETE" }).finally(() => { strava.signedIn = false; S = defaultState(); try { localStorage.removeItem(LS); } catch (e) {} view = "today"; setSync("Signed out"); render(); toast("Signed out. Your plan stays in your account."); }); }
       else if (act === "copybackup") { const ta = document.getElementById("backup"); ta.value = JSON.stringify(S);
         navigator.clipboard?.writeText(ta.value).then(() => toast("Backup copied"), () => { ta.select(); toast("Select all and copy"); }) ?? (ta.select(), toast("Select all and copy")); }
       else if (act === "restore") { const ta = document.getElementById("backup");
