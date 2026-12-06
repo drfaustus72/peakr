@@ -14,12 +14,16 @@ async function handle(req) {
   const token = await accessToken(id);
   if (!token) return json({ error: "reconnect" }, 401);
   const after = new URL(req.url).searchParams.get("after");
-  const afterTs = after ? Math.floor(Date.parse(after + "T00:00:00Z") / 1000) - 86400 : Math.floor(Date.now() / 1000) - 60 * 86400;
+  // Strava rejects a missing or future "after", so fall back to 60 days ago and never ask past yesterday.
+  const now = Math.floor(Date.now() / 1000);
+  let afterTs = /^\d{4}-\d{2}-\d{2}$/.test(after || "") ? Math.floor(Date.parse(after + "T00:00:00Z") / 1000) - 86400 : NaN;
+  if (!Number.isFinite(afterTs)) afterTs = now - 60 * 86400;
+  afterTs = Math.max(0, Math.min(afterTs, now - 86400));
   const out = [];
   for (let page = 1; page <= 5; page++) {
     const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${afterTs}&per_page=100&page=${page}`, { headers: { authorization: `Bearer ${token}` } });
     if (r.status === 429) return json({ error: "rate_limited" }, 429);
-    if (!r.ok) { console.error("strava activities", r.status, await r.text().catch(() => "")); return json({ error: "strava_error", status: r.status }, 502); }
+    if (!r.ok) { const t = await r.text().catch(() => ""); console.error("strava activities", r.status, afterTs, t); return json({ error: "strava_error", status: r.status, detail: t.slice(0, 200) }, 502); }
     const list = await r.json();
     for (const a of list) {
       const type = a.sport_type || a.type;

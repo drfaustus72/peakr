@@ -417,7 +417,7 @@ async function syncStrava(quiet) {
   try {
     if (r.status === 401) { strava.signedIn = false; toast(body && body.error === "reconnect" ? "Strava sign-in expired. Connect with Strava again." : "Signed out. Connect with Strava again."); return; }
     if (!r.ok) {
-      const why = !body ? `server error ${r.status}` : body.error === "rate_limited" ? "Strava is busy. Try again in 15 minutes" : body.error === "strava_error" ? `Strava answered ${body.status}${body.status === 401 || body.status === 403 ? ". Connect with Strava again and allow access to your activities" : ""}` : `${body.error || "error"}${body.detail ? ": " + body.detail : ""} (${r.status})`;
+      const why = !body ? `server error ${r.status}` : body.error === "rate_limited" ? "Strava is busy. Try again in 15 minutes" : body.error === "strava_error" ? `Strava answered ${body.status}${body.detail ? " (" + body.detail + ")" : ""}${body.status === 401 || body.status === 403 ? ". Connect with Strava again and allow access to your activities" : ""}` : `${body.error || "error"}${body.detail ? ": " + body.detail : ""} (${r.status})`;
       if (!quiet) toast("Sync failed: " + why, 9000); console.warn("Strava sync failed", r.status, body); return;
     }
     const n = applyStrava(body.rides || []);
