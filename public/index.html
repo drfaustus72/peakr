@@ -410,15 +410,21 @@ async function hostedBoot() {
 async function syncStrava(quiet) {
   if (!strava.signedIn || strava.syncing) return;
   strava.syncing = true; render();
+  let r, body = null;
   try {
-    const r = await fetch("/api/activities?after=" + encodeURIComponent(S.settings.startDate), { cache: "no-store" });
-    if (r.status === 401) { strava.signedIn = false; toast("Reconnect Strava to keep importing rides"); return; }
-    if (!r.ok) { if (!quiet) toast(r.status === 429 ? "Strava is busy. Try again in a few minutes." : "Couldn't reach Strava. Try again later."); return; }
-    const { rides } = await r.json();
-    const n = applyStrava(rides);
+    r = await fetch("/api/activities?after=" + encodeURIComponent(S.settings.startDate), { cache: "no-store" });
+    try { body = await r.json(); } catch (e) {}
+  } catch (e) { if (!quiet) toast("Couldn't connect to Peakr. Check your internet connection and try again."); strava.syncing = false; render(); return; }
+  try {
+    if (r.status === 401) { strava.signedIn = false; toast(body && body.error === "reconnect" ? "Strava sign-in expired. Connect with Strava again." : "Signed out. Connect with Strava again."); return; }
+    if (!r.ok) {
+      const why = !body ? `server error ${r.status}` : body.error === "rate_limited" ? "Strava is busy. Try again in 15 minutes" : body.error === "strava_error" ? `Strava answered ${body.status}${body.status === 401 || body.status === 403 ? ". Connect with Strava again and allow access to your activities" : ""}` : `${body.error || "error"}${body.detail ? ": " + body.detail : ""} (${r.status})`;
+      if (!quiet) toast("Sync failed: " + why, 9000); console.warn("Strava sync failed", r.status, body); return;
+    }
+    const n = applyStrava(body.rides || []);
     strava.lastSync = "just now";
     if (n) save(`Imported ${n} ride${n === 1 ? "" : "s"} from Strava`); else if (!quiet) toast("No new rides on Strava");
-  } catch (e) { if (!quiet) toast("Couldn't reach Strava. Try again later."); }
+  } catch (e) { console.error(e); if (!quiet) toast("Sync failed while matching rides: " + (e && e.message || e), 9000); }
   finally { strava.syncing = false; render(); }
 }
 // Match each Strava ride to an open planned ride in the same week: same day first, else the closest target.
@@ -467,7 +473,7 @@ else (async () => {
 
 /* ---------- UI ---------- */
 const $v = document.getElementById("view");
-function toast(t) { const el = document.getElementById("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2200); }
+function toast(t, ms) { const el = document.getElementById("toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, ms || 2200); }
 document.querySelectorAll("nav.tabs button").forEach(b => b.addEventListener("click", () => { view = b.dataset.view; openLog = null; render(); try { localStorage.setItem(LS + "-view", view); } catch (e) {} }));
 try { const v = localStorage.getItem(LS + "-view"); if (v) view = v; } catch (e) {}
 

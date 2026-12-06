@@ -4,6 +4,11 @@ const RIDE_TYPES = new Set(["Ride", "VirtualRide", "GravelRide", "MountainBikeRi
 
 // Rides since ?after=YYYY-MM-DD, trimmed to what the plan needs.
 export default async req => {
+  try { return await handle(req); }
+  catch (e) { console.error("activities failed", e); return json({ error: "server_error", detail: String(e && e.message || e).slice(0, 160) }, 500); }
+};
+
+async function handle(req) {
   const id = athleteId(req);
   if (!id) return json({ error: "signed_out" }, 401);
   const token = await accessToken(id);
@@ -14,7 +19,7 @@ export default async req => {
   for (let page = 1; page <= 5; page++) {
     const r = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${afterTs}&per_page=100&page=${page}`, { headers: { authorization: `Bearer ${token}` } });
     if (r.status === 429) return json({ error: "rate_limited" }, 429);
-    if (!r.ok) return json({ error: "strava_error", status: r.status }, 502);
+    if (!r.ok) { console.error("strava activities", r.status, await r.text().catch(() => "")); return json({ error: "strava_error", status: r.status }, 502); }
     const list = await r.json();
     for (const a of list) {
       const type = a.sport_type || a.type;
@@ -30,5 +35,5 @@ export default async req => {
     if (list.length < 100) break;
   }
   return json({ rides: out });
-};
+}
 export const config = { path: "/api/activities" };
