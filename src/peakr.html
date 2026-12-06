@@ -422,7 +422,7 @@ async function syncStrava(quiet) {
     }
     const n = applyStrava(body.rides || []);
     strava.lastSync = "just now";
-    if (n) save(`Imported ${n} ride${n === 1 ? "" : "s"} from Strava`); else if (!quiet) toast("No new rides on Strava");
+    if (n) save(`Imported ${n} ride${n === 1 ? "" : "s"} from Strava`); else if (!quiet) toast(d2n(S.settings.startDate) > todayN() ? `Strava is connected. Rides import once your plan starts on ${fmt(d2n(S.settings.startDate))}.` : "No new rides on Strava", 5000);
   } catch (e) { console.error(e); if (!quiet) toast("Sync failed while matching rides: " + (e && e.message || e), 9000); }
   finally { strava.syncing = false; render(); }
 }
